@@ -26,9 +26,23 @@ described below already includes these tools.
 
 ## Download
 
+### Windows
+
 Download `DropDL-Windows.zip` from the
 [latest GitHub release](https://github.com/samarth35/DropDL/releases/latest),
 extract it, and open `DropDL.exe`.
+
+### Android (100% On-Device)
+
+Download `DropDL-Android-arm64.apk` (recommended for modern phones) or
+`DropDL-Android-universal.apk` from the
+[latest GitHub release](https://github.com/samarth35/DropDL/releases/latest)
+and install it directly on Android 8.0+.
+
+- Runs completely locally on the phone using bundled `yt-dlp` and FFmpeg — no PC or server needed
+- Supports **Share → DropDL** directly from YouTube, Instagram, WhatsApp, and browsers
+- Saves videos to `Movies/DropDL` (visible in Gallery) and audio to `Music/DropDL`
+- Includes an in-app **Update** button to refresh `yt-dlp` whenever sites change
 
 ### No additional software required
 

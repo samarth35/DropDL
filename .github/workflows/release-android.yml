@@ -1,0 +1,89 @@
+name: Release Android App
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/release-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Run Android unit tests
+        run: gradle -p android :app:testDebugUnitTest --no-daemon
+
+      - name: Build Android release APKs
+        env:
+          DROPDL_KEYSTORE_PATH: ${{ secrets.DROPDL_KEYSTORE_PATH }}
+          DROPDL_KEYSTORE_PASSWORD: ${{ secrets.DROPDL_KEYSTORE_PASSWORD }}
+          DROPDL_KEY_ALIAS: ${{ secrets.DROPDL_KEY_ALIAS }}
+          DROPDL_KEY_PASSWORD: ${{ secrets.DROPDL_KEY_PASSWORD }}
+        run: gradle -p android :app:assembleRelease --no-daemon
+
+      - name: Package APK release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-dist
+          apk_dir="android/app/build/outputs/apk/release"
+          arm64_apk=$(find "$apk_dir" -maxdepth 1 -name "*arm64-v8a*.apk" | head -n 1)
+          universal_apk=$(find "$apk_dir" -maxdepth 1 -name "*universal*.apk" | head -n 1)
+
+          if [[ -z "$arm64_apk" || ! -f "$arm64_apk" ]]; then
+            echo "Missing arm64-v8a release APK in $apk_dir"
+            ls -la "$apk_dir"
+            exit 1
+          fi
+          if [[ -z "$universal_apk" || ! -f "$universal_apk" ]]; then
+            echo "Missing universal release APK in $apk_dir"
+            ls -la "$apk_dir"
+            exit 1
+          fi
+
+          cp "$arm64_apk" android-dist/DropDL-Android-arm64.apk
+          cp "$universal_apk" android-dist/DropDL-Android-universal.apk
+          (cd android-dist && sha256sum DropDL-Android-arm64.apk DropDL-Android-universal.apk > DropDL-Android.sha256)
+          ls -lh android-dist
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DropDL-Android
+          path: |
+            android-dist/DropDL-Android-arm64.apk
+            android-dist/DropDL-Android-universal.apk
+            android-dist/DropDL-Android.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            android-dist/DropDL-Android-arm64.apk
+            android-dist/DropDL-Android-universal.apk
+            android-dist/DropDL-Android.sha256
+          generate_release_notes: true
