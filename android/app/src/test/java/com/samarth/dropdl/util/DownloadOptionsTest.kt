@@ -36,10 +36,24 @@ class DownloadOptionsTest {
     }
 
     @Test
-    fun buildsFormatSelectorsForVideoAndAudio() {
+    fun buildsFormatSelectorsForVideoAudioAndGif() {
         assertEquals("bestaudio/best", DownloadOptions.buildFormatString(DownloadMode.AUDIO, VideoQuality.BEST))
         val hd = DownloadOptions.buildFormatString(DownloadMode.VIDEO, VideoQuality.P720)
         assertTrue(hd.contains("height<=720"))
+        val gif = DownloadOptions.buildFormatString(DownloadMode.GIF, VideoQuality.P2160)
+        assertTrue(gif.contains("height<=720"))
+        val muted = DownloadOptions.buildFormatString(DownloadMode.VIDEO, VideoQuality.P1080, muteVideo = true)
+        assertTrue(muted.startsWith("bestvideo[height<=1080]"))
+    }
+
+    @Test
+    fun tokenizesCustomArgsRespectingQuotes() {
+        val tokens = DownloadOptions.tokenizeCustomArgs("--geo-bypass --cookies-from-browser \"chrome:Profile 1\" --retries 5")
+        assertEquals(
+            listOf("--geo-bypass", "--cookies-from-browser", "chrome:Profile 1", "--retries", "5"),
+            tokens
+        )
+        assertTrue(DownloadOptions.tokenizeCustomArgs("   ").isEmpty())
     }
 
     @Test

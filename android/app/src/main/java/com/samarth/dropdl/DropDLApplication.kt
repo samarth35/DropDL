@@ -10,7 +10,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 
 /**
- * Initializes the on-device yt-dlp and FFmpeg binaries and exposes the shared repository.
+ * Initializes the on-device yt-dlp and FFmpeg binaries, schedules silent yt-dlp
+ * auto-updates, and exposes the shared repository.
  */
 class DropDLApplication : Application() {
     lateinit var repository: DownloadRepository
@@ -29,6 +30,7 @@ class DropDLApplication : Application() {
             FFmpeg.getInstance().init(this)
             val version = runCatching { YoutubeDL.getInstance().version(this) }.getOrNull()
             repository.setEngineState(ready = true, version = version, error = null)
+            repository.autoUpdateEngineIfDue()
         } catch (exc: YoutubeDLException) {
             repository.setEngineState(
                 ready = false,

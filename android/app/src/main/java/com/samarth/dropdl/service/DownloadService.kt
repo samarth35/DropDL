@@ -13,9 +13,13 @@ import androidx.core.app.ServiceCompat
 import com.samarth.dropdl.DropDLApplication
 import com.samarth.dropdl.MainActivity
 import com.samarth.dropdl.data.DownloadRecord
+import com.samarth.dropdl.data.MediaCategory
 import com.samarth.dropdl.data.MediaExporter
 import com.samarth.dropdl.data.RecordStatus
+import com.samarth.dropdl.ffmpeg.FfmpegCommandBuilder
+import com.samarth.dropdl.ffmpeg.FfmpegRunner
 import com.samarth.dropdl.util.DownloadConfig
+import com.samarth.dropdl.util.DownloadMode
 import com.samarth.dropdl.util.DownloadOptions
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -25,11 +29,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
- * Foreground service executing yt-dlp downloads locally on-device and exporting
- * completed files into Android MediaStore.
+ * Foreground service executing yt-dlp downloads (single, playlist, or GIF) locally on-device
+ * and exporting completed files into Android MediaStore.
  */
 class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -43,6 +48,7 @@ class DownloadService : Service() {
                 if (!jobId.isNullOrBlank()) {
                     serviceScope.launch {
                         runCatching { YoutubeDL.getInstance().destroyProcessById(jobId) }
+                        runCatching { FfmpegRunner.cancel(jobId) }
                     }
                 }
                 return START_NOT_STICKY
@@ -79,7 +85,7 @@ class DownloadService : Service() {
         val app = application as DropDLApplication
         val repo = app.repository
         val jobDir = File(cacheDir, "jobs/$jobId")
-        var resolvedTitle = initialTitle ?: "Downloaded media"
+        var resolvedTitle = initialTitle ?: if (config.downloadPlaylist) "Playlist download" else "Downloaded media"
         var resolvedThumb = initialThumb
         var lastNotifyTime = 0L
 
@@ -88,7 +94,7 @@ class DownloadService : Service() {
                 throw IllegalStateException("Could not create temporary download folder.")
             }
 
-            if (initialTitle.isNullOrBlank()) {
+            if (initialTitle.isNullOrBlank() && !config.downloadPlaylist) {
                 repo.updateProgress(jobId, statusText = "Reading link details...")
                 val info = runCatching { YoutubeDL.getInstance().getInfo(config.url) }.getOrNull()
                 if (info != null) {
@@ -98,12 +104,15 @@ class DownloadService : Service() {
                 }
             }
 
-            if (repo.isCancelled(jobId)) {
-                throw InterruptedException("Cancelled")
-            }
+            if (repo.isCancelled(jobId)) throw InterruptedException("Cancelled")
 
             val request = YoutubeDLRequest(config.url)
-            val outputTemplate = File(jobDir, "%(title).120B.%(ext)s").absolutePath
+            val templateName = if (config.downloadPlaylist) {
+                "%(playlist_index|0)02d_%(title).100B.%(ext)s"
+            } else {
+                "%(title).120B.%(ext)s"
+            }
+            val outputTemplate = File(jobDir, templateName).absolutePath
             DownloadOptions.applyToRequest(request, config, outputTemplate)
 
             repo.updateProgress(jobId, statusText = "Downloading...", progress = 0f)
@@ -111,18 +120,19 @@ class DownloadService : Service() {
 
             YoutubeDL.getInstance().execute(request, jobId) { progress, etaInSeconds, line ->
                 if (repo.isCancelled(jobId)) return@execute
-                val clamped = progress.coerceIn(0f, 100f)
+                val rawClamped = progress.coerceIn(0f, 100f)
+                val uiProgress = if (config.mode == DownloadMode.GIF) rawClamped * 0.7f else rawClamped
                 val statusText = when {
                     line.contains("[ExtractAudio]", ignoreCase = true) ||
                         line.contains("[Merger]", ignoreCase = true) ||
                         line.contains("[ffmpeg]", ignoreCase = true) -> "Finalizing file..."
-                    clamped >= 99.5f -> "Processing..."
+                    rawClamped >= 99.5f -> "Processing..."
                     etaInSeconds > 0 -> "Downloading... (${etaInSeconds}s left)"
                     else -> "Downloading..."
                 }
                 repo.updateProgress(
                     jobId = jobId,
-                    progress = clamped,
+                    progress = uiProgress,
                     statusText = statusText,
                     etaSeconds = etaInSeconds
                 )
@@ -131,41 +141,112 @@ class DownloadService : Service() {
                     lastNotifyTime = now
                     updateNotification(
                         title = resolvedTitle,
-                        detail = "$statusText ${clamped.roundToInt()}%",
-                        progress = clamped.roundToInt(),
+                        detail = "$statusText ${uiProgress.roundToInt()}%",
+                        progress = uiProgress.roundToInt(),
                         indeterminate = progress < 0f
                     )
                 }
             }
 
-            if (repo.isCancelled(jobId)) {
-                throw InterruptedException("Cancelled")
+            if (repo.isCancelled(jobId)) throw InterruptedException("Cancelled")
+
+            if (config.mode == DownloadMode.GIF) {
+                val sourceVideo = MediaExporter.findPrimaryMediaFile(jobDir)
+                    ?: throw IllegalStateException("Video downloaded, but no source file was found for GIF conversion.")
+                repo.updateProgress(jobId, progress = 72f, statusText = "Creating animated GIF...")
+                updateNotification(resolvedTitle, "Creating animated GIF...", 75, indeterminate = false)
+
+                val gifName = "${sourceVideo.nameWithoutExtension.take(80)}.gif"
+                val gifFile = File(jobDir, gifName)
+                val gifArgs = FfmpegCommandBuilder.buildVideoToGifArgs(
+                    inputPath = sourceVideo.absolutePath,
+                    outputPath = gifFile.absolutePath,
+                    fps = config.gifFps,
+                    width = config.gifWidth
+                )
+                val gifResult = FfmpegRunner.run(applicationContext, jobId, gifArgs) { pct, _ ->
+                    if (!repo.isCancelled(jobId) && pct >= 0f) {
+                        val totalPct = 70f + (pct * 0.28f)
+                        repo.updateProgress(jobId, progress = totalPct, statusText = "Creating GIF (${pct.roundToInt()}%)...")
+                    }
+                }
+                if (repo.isCancelled(jobId)) throw InterruptedException("Cancelled")
+                if (gifResult.exitCode != 0 || !gifFile.isFile || gifFile.length() == 0L) {
+                    throw IllegalStateException("GIF conversion failed: ${gifResult.errorTail.lines().lastOrNull().orEmpty()}")
+                }
+                sourceVideo.delete()
+
+                val exported = MediaExporter.exportMedia(applicationContext, gifFile, MediaCategory.GIF)
+                val record = DownloadRecord(
+                    id = jobId,
+                    url = config.url,
+                    title = resolvedTitle,
+                    thumbnailUrl = exported.uri.toString(),
+                    mode = DownloadMode.GIF,
+                    category = MediaCategory.GIF,
+                    fileName = exported.fileName,
+                    contentUri = exported.uri.toString(),
+                    mimeType = exported.mimeType,
+                    fileSizeBytes = exported.sizeBytes,
+                    sourceLabel = "GIF Download",
+                    status = RecordStatus.COMPLETE
+                )
+                repo.finishJob(listOf(record), "Saved GIF: ${exported.fileName}")
+                postCompletionNotification(resolvedTitle, "Saved GIF to Pictures/DropDL")
+                return
             }
 
             repo.updateProgress(jobId, progress = 100f, statusText = "Saving to device...")
             updateNotification(resolvedTitle, "Saving to device...", 100, indeterminate = true)
 
-            val mediaFile = MediaExporter.findPrimaryMediaFile(jobDir)
-                ?: throw IllegalStateException("Download finished, but no media file was produced.")
-            val exported = MediaExporter.exportMedia(applicationContext, mediaFile, config.mode)
+            val mediaFiles = if (config.downloadPlaylist) {
+                MediaExporter.findAllMediaFiles(jobDir)
+            } else {
+                listOfNotNull(MediaExporter.findPrimaryMediaFile(jobDir))
+            }
+            if (mediaFiles.isEmpty()) {
+                throw IllegalStateException("Download finished, but no media file was produced.")
+            }
+
+            val savedRecords = mediaFiles.mapIndexed { index, file ->
+                val category = if (config.mode == DownloadMode.AUDIO) MediaCategory.AUDIO else MediaExporter.inferCategory(file)
+                val exported = MediaExporter.exportMedia(applicationContext, file, category)
+                val itemTitle = if (mediaFiles.size == 1) {
+                    resolvedTitle
+                } else {
+                    file.nameWithoutExtension.replace('_', ' ')
+                }
+                DownloadRecord(
+                    id = if (index == 0) jobId else "${jobId}_$index",
+                    url = config.url,
+                    title = itemTitle,
+                    thumbnailUrl = resolvedThumb,
+                    mode = config.mode,
+                    category = category,
+                    fileName = exported.fileName,
+                    contentUri = exported.uri.toString(),
+                    mimeType = exported.mimeType,
+                    fileSizeBytes = exported.sizeBytes,
+                    sourceLabel = if (config.downloadPlaylist) "Playlist" else "Download",
+                    status = RecordStatus.COMPLETE
+                )
+            }
 
             for (subFile in MediaExporter.findSubtitleFiles(jobDir)) {
                 runCatching { MediaExporter.exportSubtitle(applicationContext, subFile) }
             }
 
-            val record = DownloadRecord(
-                id = jobId,
-                url = config.url,
+            val banner = if (savedRecords.size == 1) {
+                "Saved: ${savedRecords.first().fileName}"
+            } else {
+                "Saved ${savedRecords.size} items from playlist!"
+            }
+            repo.finishJob(savedRecords.reversed(), banner)
+            val destFolder = if (config.mode == DownloadMode.AUDIO) "Music/DropDL" else "Movies/DropDL"
+            postCompletionNotification(
                 title = resolvedTitle,
-                thumbnailUrl = resolvedThumb,
-                mode = config.mode,
-                fileName = exported.fileName,
-                contentUri = exported.uri.toString(),
-                mimeType = exported.mimeType,
-                status = RecordStatus.COMPLETE
+                detail = if (savedRecords.size == 1) "Saved to $destFolder" else "Saved ${savedRecords.size} files to $destFolder"
             )
-            repo.finishJob(record, "Saved: ${exported.fileName}")
-            postCompletionNotification(resolvedTitle, "Saved to ${if (config.mode.name == "AUDIO") "Music/DropDL" else "Movies/DropDL"}")
         } catch (exc: Exception) {
             val isCancelled = repo.isCancelled(jobId) ||
                 exc is InterruptedException ||
@@ -185,7 +266,7 @@ class DownloadService : Service() {
                 error = errorText
             )
             repo.finishJob(
-                record = record,
+                records = listOf(record),
                 bannerMessage = if (isCancelled) "Download cancelled." else errorText
             )
             if (!isCancelled) {

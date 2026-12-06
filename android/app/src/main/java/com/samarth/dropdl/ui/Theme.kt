@@ -9,69 +9,101 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val DropDLNavy = Color(0xFF0D1426)
-val DropDLCoral = Color(0xFFFF6258)
-val DropDLCoralSoft = Color(0xFFFFECEA)
-val DropDLBg = Color(0xFFF6F7FB)
-val DropDLSurface = Color(0xFFFFFFFF)
-val DropDLBorder = Color(0xFFE3E7F0)
-val DropDLMuted = Color(0xFF5D667B)
-val DropDLSuccess = Color(0xFF15803D)
-val DropDLSuccessSoft = Color(0xFFDCFCE7)
-val DropDLError = Color(0xFFB91C1C)
-val DropDLErrorSoft = Color(0xFFFEE2E2)
+// Palette matching DropDL desktop web interface (static/styles.css)
+val DropDLInk = Color(0xFF0D1426)
+val DropDLInkGlow = Color(0xFF1A2646)
+val DropDLInkElevated = Color(0xFF151E35)
+val DropDLInkLine = Color(0xFF25314E)
 
-private val LightColors = lightColorScheme(
+val DropDLPaper = Color(0xFFFFFFFF)
+val DropDLCloud = Color(0xFFF1F3F7)
+val DropDLLine = Color(0xFFDFE3EB)
+val DropDLMuted = Color(0xFF687086)
+val DropDLMutedLight = Color(0xFF9CA7BC)
+
+val DropDLCoral = Color(0xFFFF6258)
+val DropDLCoralDark = Color(0xFFE84C44)
+val DropDLCoralSoft = Color(0xFFFFECEA)
+val DropDLBlue = Color(0xFF4D72FF)
+val DropDLGreen = Color(0xFF47D58A)
+
+val DropDLSuccess = Color(0xFF1D9A63)
+val DropDLSuccessSoft = Color(0xFFE4F7EE)
+val DropDLError = Color(0xFFD93831)
+val DropDLErrorSoft = Color(0xFFFFE6E4)
+
+// Kept for backward compatibility if referenced
+val DropDLNavy = DropDLInk
+val DropDLBg = DropDLCloud
+val DropDLSurface = DropDLPaper
+val DropDLBorder = DropDLLine
+
+private val DropDLColorScheme = lightColorScheme(
     primary = DropDLCoral,
     onPrimary = Color.White,
     primaryContainer = DropDLCoralSoft,
-    onPrimaryContainer = DropDLNavy,
-    secondary = DropDLNavy,
+    onPrimaryContainer = DropDLInk,
+    secondary = DropDLInk,
     onSecondary = Color.White,
-    background = DropDLBg,
-    onBackground = DropDLNavy,
-    surface = DropDLSurface,
-    onSurface = DropDLNavy,
-    surfaceVariant = Color(0xFFEEF1F7),
+    background = DropDLInk,
+    onBackground = Color.White,
+    surface = DropDLPaper,
+    onSurface = DropDLInk,
+    surfaceVariant = DropDLCloud,
     onSurfaceVariant = DropDLMuted,
-    outline = DropDLBorder,
+    outline = DropDLLine,
     error = DropDLError,
     errorContainer = DropDLErrorSoft
 )
 
 private val DropDLTypography = Typography(
+    headlineMedium = TextStyle(
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.8).sp
+    ),
     headlineSmall = TextStyle(
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.Bold,
-        color = DropDLNavy
+        letterSpacing = (-0.4).sp
     ),
     titleMedium = TextStyle(
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = DropDLNavy
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp
     ),
     bodyLarge = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        color = DropDLNavy
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.Medium
     ),
     bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        color = DropDLMuted
+        fontSize = 13.sp,
+        lineHeight = 18.sp
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     ),
     labelLarge = TextStyle(
-        fontSize = 16.sp,
-        fontWeight = FontWeight.SemiBold
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.1).sp
+    ),
+    labelSmall = TextStyle(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.9.sp
     )
 )
 
 @Composable
 fun DropDLTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColors,
+        colorScheme = DropDLColorScheme,
         typography = DropDLTypography,
         content = content
     )

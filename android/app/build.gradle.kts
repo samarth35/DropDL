@@ -24,8 +24,8 @@ android {
         applicationId = "com.samarth.dropdl"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.3.0"
+        versionCode = 2
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -66,6 +66,19 @@ android {
         }
     }
 
+    val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2)
+    applicationVariants.all {
+        val baseVersionCode = defaultConfig.versionCode ?: 1
+        outputs
+            .map { it as com.android.build.gradle.api.ApkVariantOutput }
+            .forEach { output ->
+                val abiName = output.getFilter(com.android.build.OutputFile.ABI)
+                if (abiName != null) {
+                    output.versionCodeOverride = (abiCodes[abiName] ?: 0) * 1000000 + baseVersionCode
+                }
+            }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -83,6 +96,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
         }
     }
 }

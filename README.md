@@ -34,15 +34,22 @@ extract it, and open `DropDL.exe`.
 
 ### Android (100% On-Device)
 
-Download `DropDL-Android-arm64.apk` (recommended for modern phones) or
-`DropDL-Android-universal.apk` from the
+Download one of the APKs from the
 [latest GitHub release](https://github.com/samarth35/DropDL/releases/latest)
-and install it directly on Android 8.0+.
+and install it directly on Android 8.0+:
 
-- Runs completely locally on the phone using bundled `yt-dlp` and FFmpeg — no PC or server needed
-- Supports **Share → DropDL** directly from YouTube, Instagram, WhatsApp, and browsers
-- Saves videos to `Movies/DropDL` (visible in Gallery) and audio to `Music/DropDL`
-- Includes an in-app **Update** button to refresh `yt-dlp` whenever sites change
+- `DropDL-Android-arm64.apk` — 64-bit ARM phones (most modern Android phones, smallest download)
+- `DropDL-Android-armeabi-v7a.apk` — 32-bit ARM phones
+- `DropDL-Android-universal.apk` — ARM-only universal fallback (includes both 64-bit and 32-bit ARM)
+
+Features:
+- Runs completely locally on-device using bundled `yt-dlp` and FFmpeg — no PC or server needed
+- Supports **Video** (up to 4K, MP4/MKV/WEBM, mute option), **Audio** (MP3/M4A/OPUS/WAV/FLAC + bitrate), and **Animated GIF** downloads
+- Playlist downloads (up to 50 items), SponsorBlock skip, subtitles (download or embed), HD thumbnail saving, timeline trim, and custom `yt-dlp` flags
+- **FFmpeg Studio** tab for local videos, photos, and audio: compress, video-to-GIF, extract audio, trim, mute, speed, rotate/flip, convert, grab frame, reverse, image resize/filter/compress, and audio volume/normalize
+- Supports **Share → DropDL** directly from YouTube, Instagram, WhatsApp, browsers, or your Gallery
+- Saves to `Movies/DropDL`, `Music/DropDL`, and `Pictures/DropDL`, with real on-device file deletion from the Saved tab
+- Auto-updates `yt-dlp` every 12 hours (plus manual Stable/Nightly updates in the top bar)
 
 ### No additional software required
 
