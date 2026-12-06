@@ -4,12 +4,16 @@ import android.Manifest
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
@@ -17,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import com.samarth.dropdl.data.DeleteFileResult
 import com.samarth.dropdl.data.DownloadRecord
 import com.samarth.dropdl.data.MediaCategory
@@ -25,6 +28,7 @@ import com.samarth.dropdl.ffmpeg.StudioCategory
 import com.samarth.dropdl.ui.DropDLAppRoot
 import com.samarth.dropdl.ui.DropDLTab
 import com.samarth.dropdl.ui.DropDLTheme
+import com.samarth.dropdl.util.DownloadConfig
 import com.samarth.dropdl.util.UrlExtractor
 
 class MainActivity : ComponentActivity() {
@@ -60,11 +64,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
         requestHelpfulPermissions()
         handleIncomingIntent(intent)
 
@@ -88,8 +92,22 @@ class MainActivity : ComponentActivity() {
                     onCancelDownload = {
                         repository.cancelActiveDownload(this)
                     },
+                    onRemoveQueued = { id ->
+                        repository.removeFromQueue(id)
+                    },
                     onUpdateEngine = { channel ->
                         repository.updateEngine(channel = channel, silent = false)
+                    },
+                    onCheckAppUpdate = {
+                        repository.checkForAppUpdate(silent = false)
+                    },
+                    onInstallAppUpdate = {
+                        repository.downloadAndInstallAppUpdate(this) { installIntent ->
+                            launchApkInstaller(installIntent)
+                        }
+                    },
+                    onDismissAppUpdate = {
+                        repository.dismissAppUpdate()
                     },
                     onDismissBanner = {
                         repository.clearBanner()
@@ -120,6 +138,14 @@ class MainActivity : ComponentActivity() {
                             selectedTabState = DropDLTab.STUDIO
                         }
                     },
+                    onRetryRecord = { record ->
+                        urlTextState = record.url
+                        selectedTabState = DropDLTab.DOWNLOAD
+                        repository.startDownload(this, DownloadConfig(url = record.url, mode = record.mode))
+                    },
+                    onClearFailed = {
+                        repository.clearFailedHistory()
+                    },
                     onDeleteRecord = { record, deleteFromPhone ->
                         val res = repository.deleteRecord(this, record, deleteFromPhone)
                         if (res is DeleteFileResult.NeedsPermission) {
@@ -137,6 +163,27 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    private fun launchApkInstaller(installIntent: Intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(
+                this,
+                "Allow DropDL to install updates, then tap Install again.",
+                Toast.LENGTH_LONG
+            ).show()
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            runCatching { startActivity(settingsIntent) }
+            return
+        }
+        runCatching {
+            startActivity(installIntent)
+        }.onFailure {
+            Toast.makeText(this, "Could not launch app installer.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

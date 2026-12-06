@@ -44,12 +44,13 @@ and install it directly on Android 8.0+:
 
 Features:
 - Runs completely locally on-device using bundled `yt-dlp` and FFmpeg — no PC or server needed
-- Supports **Video** (up to 4K, MP4/MKV/WEBM, mute option), **Audio** (MP3/M4A/OPUS/WAV/FLAC + bitrate), and **Animated GIF** downloads
+- Built-in **in-app updater** (checks GitHub Releases and installs signed updates directly in-app)
+- Auto-updates `yt-dlp` every 12 hours (plus manual Stable/Nightly updates from the header pill)
+- Supports **Video** (up to 4K, MP4/MKV/WEBM, mute option), **Audio** (MP3/M4A/OPUS/WAV/FLAC + bitrate), **Animated GIFs**, and **Download Queue** with live speed & ETA
 - Playlist downloads (up to 50 items), SponsorBlock skip, subtitles (download or embed), HD thumbnail saving, timeline trim, and custom `yt-dlp` flags
-- **FFmpeg Studio** tab for local videos, photos, and audio: compress, video-to-GIF, extract audio, trim, mute, speed, rotate/flip, convert, grab frame, reverse, image resize/filter/compress, and audio volume/normalize
+- **FFmpeg Studio** tab for local videos, photos, and audio: WhatsApp 720p optimizer, Resize (presets + custom pixels or scale %), Aspect-Ratio Crop (1:1, 9:16, 16:9, 4:5, or custom), Compress (presets + custom CRF/quality), Video-to-GIF/WebP, Extract Audio, Trim, Ringtone Maker, Bass Boost, Volume (presets + custom %), Speed (presets + custom slider), Rotate/Flip, Convert, Grab Frame, Reverse, and Image Filters (Auto Enhance, Grayscale, Blur, Sharpen, Sepia)
 - Supports **Share → DropDL** directly from YouTube, Instagram, WhatsApp, browsers, or your Gallery
 - Saves to `Movies/DropDL`, `Music/DropDL`, and `Pictures/DropDL`, with real on-device file deletion from the Saved tab
-- Auto-updates `yt-dlp` every 12 hours (plus manual Stable/Nightly updates in the top bar)
 
 ### No additional software required
 

@@ -35,9 +35,23 @@ jobs:
       - name: Run Android unit tests
         run: gradle -p android :app:testDebugUnitTest --no-daemon
 
+      - name: Decode release signing keystore
+        shell: bash
+        env:
+          DROPDL_KEYSTORE_BASE64: ${{ secrets.DROPDL_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$DROPDL_KEYSTORE_BASE64" ]]; then
+            keystore_file="$RUNNER_TEMP/dropdl-release.jks"
+            printf '%s' "$DROPDL_KEYSTORE_BASE64" | base64 -d > "$keystore_file"
+            echo "DROPDL_KEYSTORE_PATH=$keystore_file" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secret configured; falling back to debug signing."
+          fi
+
       - name: Build Android release APKs
         env:
-          DROPDL_KEYSTORE_PATH: ${{ secrets.DROPDL_KEYSTORE_PATH }}
+          DROPDL_KEYSTORE_PATH: ${{ env.DROPDL_KEYSTORE_PATH }}
           DROPDL_KEYSTORE_PASSWORD: ${{ secrets.DROPDL_KEYSTORE_PASSWORD }}
           DROPDL_KEY_ALIAS: ${{ secrets.DROPDL_KEY_ALIAS }}
           DROPDL_KEY_PASSWORD: ${{ secrets.DROPDL_KEY_PASSWORD }}
@@ -71,6 +85,15 @@ jobs:
               fi
             done
           done
+
+          if [[ -n "${DROPDL_KEYSTORE_PATH:-}" ]]; then
+            cert_info=$(keytool -printcert -jarfile "$arm64_apk")
+            echo "$cert_info"
+            if echo "$cert_info" | grep -q "CN=Android Debug"; then
+              echo "ERROR: APK was signed with Android Debug cert instead of release keystore!"
+              exit 1
+            fi
+          fi
 
           cp "$arm64_apk" android-dist/DropDL-Android-arm64.apk
           cp "$armeabi_apk" android-dist/DropDL-Android-armeabi-v7a.apk

@@ -16,18 +16,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.RotateRight
@@ -41,6 +46,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,8 +65,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.samarth.dropdl.ffmpeg.AspectRatioPreset
 import com.samarth.dropdl.ffmpeg.ImageCompressPreset
 import com.samarth.dropdl.ffmpeg.ImageFilterPreset
 import com.samarth.dropdl.ffmpeg.ImageOutputFormat
@@ -74,6 +83,7 @@ import com.samarth.dropdl.ffmpeg.VolumePreset
 import com.samarth.dropdl.service.ActiveStudioJob
 import com.samarth.dropdl.service.StudioSelection
 import com.samarth.dropdl.util.AudioFormat
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -97,8 +107,19 @@ fun StudioTab(
     }
 
     var compressPreset by rememberSaveable { mutableStateOf(VideoCompressPreset.MEDIUM) }
+    var customCrf by rememberSaveable { mutableIntStateOf(26) }
+    var customCompressMaxWidth by rememberSaveable { mutableStateOf("") }
+
+    var aspectRatioPreset by rememberSaveable { mutableStateOf(AspectRatioPreset.SQUARE_1_1) }
+    var customCropW by rememberSaveable { mutableStateOf("4") }
+    var customCropH by rememberSaveable { mutableStateOf("3") }
+
     var gifFps by rememberSaveable { mutableIntStateOf(12) }
     var gifWidth by rememberSaveable { mutableIntStateOf(480) }
+    var useCustomGif by rememberSaveable { mutableStateOf(false) }
+    var customGifWidthText by rememberSaveable { mutableStateOf("480") }
+    var customGifFpsText by rememberSaveable { mutableStateOf("12") }
+
     var startTime by rememberSaveable { mutableStateOf("") }
     var endTime by rememberSaveable { mutableStateOf("") }
     var speedFactor by rememberSaveable { mutableFloatStateOf(1.5f) }
@@ -107,17 +128,33 @@ fun StudioTab(
     var audioFormat by rememberSaveable { mutableStateOf(AudioFormat.MP3) }
     var frameAsPng by rememberSaveable { mutableStateOf(true) }
     var imageFormat by rememberSaveable { mutableStateOf(ImageOutputFormat.JPG) }
+
     var imageResize by rememberSaveable { mutableStateOf(ImageResizePreset.W1280) }
+    var customResizeByPercent by rememberSaveable { mutableStateOf(false) }
+    var customWidthPx by rememberSaveable { mutableStateOf("1080") }
+    var customHeightPx by rememberSaveable { mutableStateOf("") }
+    var customScalePercent by rememberSaveable { mutableIntStateOf(75) }
+
     var imageCompress by rememberSaveable { mutableStateOf(ImageCompressPreset.MEDIUM) }
-    var imageFilter by rememberSaveable { mutableStateOf(ImageFilterPreset.GRAYSCALE) }
+    var customImageQualityPct by rememberSaveable { mutableIntStateOf(75) }
+
+    var imageFilter by rememberSaveable { mutableStateOf(ImageFilterPreset.ENHANCE) }
     var volumePreset by rememberSaveable { mutableStateOf(VolumePreset.NORMALIZE) }
+    var customVolumePct by rememberSaveable { mutableIntStateOf(130) }
 
     fun buildRequest(): StudioRequest {
+        val finalGifWidth = if (useCustomGif) customGifWidthText.toIntOrNull()?.coerceIn(160, 1080) ?: gifWidth else gifWidth
+        val finalGifFps = if (useCustomGif) customGifFpsText.toIntOrNull()?.coerceIn(5, 30) ?: gifFps else gifFps
         return StudioRequest(
             tool = selectedTool,
             compressPreset = compressPreset,
-            gifFps = gifFps,
-            gifWidth = gifWidth,
+            customCrf = customCrf,
+            customCompressMaxWidth = customCompressMaxWidth,
+            aspectRatioPreset = aspectRatioPreset,
+            customCropW = customCropW,
+            customCropH = customCropH,
+            gifFps = finalGifFps,
+            gifWidth = finalGifWidth,
             startTime = startTime,
             endTime = endTime,
             speedFactor = speedFactor,
@@ -127,9 +164,15 @@ fun StudioTab(
             frameAsPng = frameAsPng,
             imageFormat = imageFormat,
             imageResize = imageResize,
+            customResizeByPercent = customResizeByPercent,
+            customWidthPx = customWidthPx,
+            customHeightPx = customHeightPx,
+            customScalePercent = customScalePercent,
             imageCompress = imageCompress,
+            customImageQualityPct = customImageQualityPct,
             imageFilter = imageFilter,
-            volumePreset = volumePreset
+            volumePreset = volumePreset,
+            customVolumePct = customVolumePct
         )
     }
 
@@ -312,22 +355,191 @@ fun StudioTab(
                                     labelOf = { it.label },
                                     onSelect = { compressPreset = it }
                                 )
+                                if (compressPreset == VideoCompressPreset.CUSTOM) {
+                                    Surface(shape = RoundedCornerShape(12.dp), color = DropDLCloud) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Compression CRF", fontWeight = FontWeight.SemiBold, color = DropDLInk)
+                                                Text("CRF $customCrf (${if (customCrf <= 22) "Sharp" else if (customCrf <= 28) "Balanced" else "Smaller"})", color = DropDLMuted)
+                                            }
+                                            Slider(
+                                                value = customCrf.toFloat(),
+                                                onValueChange = { customCrf = it.roundToInt() },
+                                                valueRange = 16f..40f,
+                                                colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                            )
+                                            OutlinedTextField(
+                                                value = customCompressMaxWidth,
+                                                onValueChange = { customCompressMaxWidth = it },
+                                                label = { Text("Max width px (optional, e.g. 1080)") },
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = DropDLPaper, unfocusedContainerColor = DropDLPaper)
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
-                            StudioTool.VIDEO_TO_GIF -> {
-                                SectionLabel("GIF size & frame rate")
+                            StudioTool.RESIZE_VIDEO, StudioTool.RESIZE_IMAGE -> {
                                 PillSelectorRow(
-                                    options = listOf(360, 480, 640),
-                                    selected = gifWidth,
-                                    labelOf = { "${it}px" },
-                                    onSelect = { gifWidth = it }
+                                    options = ImageResizePreset.entries,
+                                    selected = imageResize,
+                                    labelOf = { it.label },
+                                    onSelect = { imageResize = it }
                                 )
+                                if (imageResize == ImageResizePreset.CUSTOM) {
+                                    Surface(shape = RoundedCornerShape(12.dp), color = DropDLCloud) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            SegmentedRow(
+                                                options = listOf(false, true),
+                                                selected = customResizeByPercent,
+                                                labelOf = { if (it) "By Scale %" else "By Pixels (px)" },
+                                                onSelect = { customResizeByPercent = it }
+                                            )
+                                            if (!customResizeByPercent) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    OutlinedTextField(
+                                                        value = customWidthPx,
+                                                        onValueChange = { customWidthPx = it },
+                                                        label = { Text("Width px") },
+                                                        placeholder = { Text("auto") },
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = DropDLPaper, unfocusedContainerColor = DropDLPaper)
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = customHeightPx,
+                                                        onValueChange = { customHeightPx = it },
+                                                        label = { Text("Height px") },
+                                                        placeholder = { Text("auto") },
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = DropDLPaper, unfocusedContainerColor = DropDLPaper)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "Leave width or height blank to keep aspect ratio automatically.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = DropDLMuted
+                                                )
+                                            } else {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text("Scale percentage", fontWeight = FontWeight.SemiBold, color = DropDLInk)
+                                                    Text("$customScalePercent%", fontWeight = FontWeight.Bold, color = DropDLCoral)
+                                                }
+                                                Slider(
+                                                    value = customScalePercent.toFloat(),
+                                                    onValueChange = { customScalePercent = it.roundToInt() },
+                                                    valueRange = 10f..200f,
+                                                    colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            StudioTool.CROP_VIDEO, StudioTool.CROP_IMAGE -> {
                                 PillSelectorRow(
-                                    options = listOf(10, 12, 15),
-                                    selected = gifFps,
-                                    labelOf = { "$it fps" },
-                                    onSelect = { gifFps = it }
+                                    options = AspectRatioPreset.entries,
+                                    selected = aspectRatioPreset,
+                                    labelOf = { it.label },
+                                    onSelect = { aspectRatioPreset = it }
                                 )
+                                if (aspectRatioPreset == AspectRatioPreset.CUSTOM) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = customCropW,
+                                            onValueChange = { customCropW = it },
+                                            label = { Text("Width ratio") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        OutlinedTextField(
+                                            value = customCropH,
+                                            onValueChange = { customCropH = it },
+                                            label = { Text("Height ratio") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            StudioTool.VIDEO_TO_GIF, StudioTool.VIDEO_TO_WEBP -> {
+                                SectionLabel("Output size & frame rate")
+                                PillSelectorRow(
+                                    options = listOf(360, 480, 640, -1),
+                                    selected = if (useCustomGif) -1 else gifWidth,
+                                    labelOf = { if (it == -1) "Custom" else "${it}px" },
+                                    onSelect = {
+                                        if (it == -1) useCustomGif = true else {
+                                            useCustomGif = false
+                                            gifWidth = it
+                                        }
+                                    }
+                                )
+                                if (!useCustomGif) {
+                                    PillSelectorRow(
+                                        options = listOf(10, 12, 15, 24),
+                                        selected = gifFps,
+                                        labelOf = { "$it fps" },
+                                        onSelect = { gifFps = it }
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = customGifWidthText,
+                                            onValueChange = { customGifWidthText = it },
+                                            label = { Text("Width px (160–1080)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        OutlinedTextField(
+                                            value = customGifFpsText,
+                                            onValueChange = { customGifFpsText = it },
+                                            label = { Text("FPS (5–30)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                    }
+                                }
                                 TimeRangeFields(
                                     startTime = startTime,
                                     endTime = endTime,
@@ -358,21 +570,51 @@ fun StudioTab(
                                 )
                             }
 
-                            StudioTool.CHANGE_VIDEO_SPEED -> {
+                            StudioTool.RINGTONE_MAKER -> {
+                                TimeRangeFields(
+                                    startTime = startTime,
+                                    endTime = endTime,
+                                    startLabel = "Start (00:15)",
+                                    endLabel = "End (optional, max 30s)",
+                                    onStartChange = { startTime = it },
+                                    onEndChange = { endTime = it }
+                                )
+                                SegmentedRow(
+                                    options = listOf(AudioFormat.MP3, AudioFormat.M4A),
+                                    selected = if (audioFormat == AudioFormat.M4A) AudioFormat.M4A else AudioFormat.MP3,
+                                    labelOf = { it.label },
+                                    onSelect = { audioFormat = it }
+                                )
+                            }
+
+                            StudioTool.CHANGE_VIDEO_SPEED, StudioTool.CHANGE_AUDIO_SPEED -> {
+                                val presets = if (selectedTool == StudioTool.CHANGE_VIDEO_SPEED) {
+                                    listOf(0.5f, 1.25f, 1.5f, 2.0f)
+                                } else {
+                                    listOf(0.75f, 1.25f, 1.5f, 2.0f)
+                                }
                                 PillSelectorRow(
-                                    options = listOf(0.5f, 1.25f, 1.5f, 2.0f),
+                                    options = presets,
                                     selected = speedFactor,
                                     labelOf = { "${it}x" },
                                     onSelect = { speedFactor = it }
                                 )
-                            }
-
-                            StudioTool.CHANGE_AUDIO_SPEED -> {
-                                PillSelectorRow(
-                                    options = listOf(0.75f, 1.25f, 1.5f, 2.0f),
-                                    selected = speedFactor,
-                                    labelOf = { "${it}x" },
-                                    onSelect = { speedFactor = it }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Custom speed", fontWeight = FontWeight.SemiBold, color = DropDLInk)
+                                    Text(
+                                        text = String.format(Locale.US, "%.2fx", speedFactor),
+                                        fontWeight = FontWeight.Bold,
+                                        color = DropDLCoral
+                                    )
+                                }
+                                Slider(
+                                    value = speedFactor,
+                                    onValueChange = { speedFactor = (it * 20f).roundToInt() / 20f },
+                                    valueRange = 0.25f..4.0f,
+                                    colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
                                 )
                             }
 
@@ -424,15 +666,6 @@ fun StudioTab(
                                 )
                             }
 
-                            StudioTool.RESIZE_IMAGE -> {
-                                PillSelectorRow(
-                                    options = ImageResizePreset.entries,
-                                    selected = imageResize,
-                                    labelOf = { it.label },
-                                    onSelect = { imageResize = it }
-                                )
-                            }
-
                             StudioTool.COMPRESS_IMAGE -> {
                                 PillSelectorRow(
                                     options = ImageCompressPreset.entries,
@@ -440,6 +673,21 @@ fun StudioTab(
                                     labelOf = { it.label },
                                     onSelect = { imageCompress = it }
                                 )
+                                if (imageCompress == ImageCompressPreset.CUSTOM) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Custom image quality", fontWeight = FontWeight.SemiBold, color = DropDLInk)
+                                        Text("$customImageQualityPct%", fontWeight = FontWeight.Bold, color = DropDLCoral)
+                                    }
+                                    Slider(
+                                        value = customImageQualityPct.toFloat(),
+                                        onValueChange = { customImageQualityPct = it.roundToInt() },
+                                        valueRange = 10f..100f,
+                                        colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                    )
+                                }
                             }
 
                             StudioTool.IMAGE_FILTER -> {
@@ -458,9 +706,27 @@ fun StudioTab(
                                     labelOf = { it.label },
                                     onSelect = { volumePreset = it }
                                 )
+                                if (volumePreset == VolumePreset.CUSTOM) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Custom volume", fontWeight = FontWeight.SemiBold, color = DropDLInk)
+                                        Text("$customVolumePct%", fontWeight = FontWeight.Bold, color = DropDLCoral)
+                                    }
+                                    Slider(
+                                        value = customVolumePct.toFloat(),
+                                        onValueChange = { customVolumePct = it.roundToInt() },
+                                        valueRange = 10f..300f,
+                                        colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                    )
+                                }
                             }
 
-                            StudioTool.MUTE_VIDEO, StudioTool.REVERSE_VIDEO -> Unit
+                            StudioTool.WHATSAPP_VIDEO,
+                            StudioTool.MUTE_VIDEO,
+                            StudioTool.REVERSE_VIDEO,
+                            StudioTool.BASS_BOOST -> Unit
                         }
 
                         if (activeStudioJob == null) {
@@ -528,17 +794,21 @@ private fun StudioToolTile(
 private fun toolIcon(tool: StudioTool): ImageVector {
     return when (tool) {
         StudioTool.COMPRESS_VIDEO, StudioTool.COMPRESS_IMAGE -> Icons.Rounded.Compress
-        StudioTool.VIDEO_TO_GIF -> Icons.Rounded.Gif
+        StudioTool.WHATSAPP_VIDEO -> Icons.Rounded.Chat
+        StudioTool.RESIZE_VIDEO, StudioTool.RESIZE_IMAGE -> Icons.Rounded.PhotoSizeSelectLarge
+        StudioTool.CROP_VIDEO, StudioTool.CROP_IMAGE -> Icons.Rounded.Crop
+        StudioTool.VIDEO_TO_GIF, StudioTool.VIDEO_TO_WEBP -> Icons.Rounded.Gif
         StudioTool.EXTRACT_AUDIO, StudioTool.CONVERT_AUDIO -> Icons.Rounded.AudioFile
         StudioTool.TRIM_VIDEO, StudioTool.TRIM_AUDIO -> Icons.Rounded.ContentCut
+        StudioTool.RINGTONE_MAKER -> Icons.Rounded.MusicNote
         StudioTool.MUTE_VIDEO -> Icons.Rounded.VolumeOff
         StudioTool.CHANGE_VIDEO_SPEED, StudioTool.CHANGE_AUDIO_SPEED, StudioTool.REVERSE_VIDEO -> Icons.Rounded.FastForward
         StudioTool.ROTATE_VIDEO, StudioTool.ROTATE_IMAGE -> Icons.Rounded.RotateRight
         StudioTool.CONVERT_VIDEO, StudioTool.CONVERT_IMAGE -> Icons.Rounded.SwapHoriz
         StudioTool.EXTRACT_FRAME -> Icons.Rounded.PhotoCamera
-        StudioTool.RESIZE_IMAGE -> Icons.Rounded.PhotoSizeSelectLarge
         StudioTool.IMAGE_FILTER -> Icons.Rounded.AutoFixHigh
         StudioTool.ADJUST_VOLUME -> Icons.Rounded.VolumeUp
+        StudioTool.BASS_BOOST -> Icons.Rounded.GraphicEq
     }
 }
 

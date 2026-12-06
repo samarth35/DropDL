@@ -4,19 +4,25 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,13 +40,13 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -77,14 +84,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.samarth.dropdl.BuildConfig
 import com.samarth.dropdl.data.DownloadRecord
 import com.samarth.dropdl.ffmpeg.StudioCategory
 import com.samarth.dropdl.ffmpeg.StudioRequest
 import com.samarth.dropdl.service.ActiveDownload
 import com.samarth.dropdl.service.DownloadUiState
 import com.samarth.dropdl.service.MediaPreview
+import com.samarth.dropdl.service.QueuedDownload
 import com.samarth.dropdl.service.StudioSelection
 import com.samarth.dropdl.service.UpdateChannelOption
+import com.samarth.dropdl.util.AppUpdateInfo
 import com.samarth.dropdl.util.AudioBitrate
 import com.samarth.dropdl.util.AudioFormat
 import com.samarth.dropdl.util.DownloadConfig
@@ -101,6 +111,13 @@ enum class DropDLTab(val label: String) {
     SAVED("Saved")
 }
 
+private enum class QuickPreset(val label: String) {
+    BEST_HD("Best HD"),
+    WHATSAPP("WhatsApp 720p"),
+    MUSIC_MP3("Music MP3"),
+    CLIP_GIF("Clip GIF")
+}
+
 @Composable
 fun DropDLAppRoot(
     uiState: DownloadUiState,
@@ -113,7 +130,11 @@ fun DropDLAppRoot(
     onSaveThumbnailClick: () -> Unit,
     onStartDownload: (DownloadConfig) -> Unit,
     onCancelDownload: () -> Unit,
+    onRemoveQueued: (String) -> Unit,
     onUpdateEngine: (UpdateChannelOption) -> Unit,
+    onCheckAppUpdate: () -> Unit,
+    onInstallAppUpdate: () -> Unit,
+    onDismissAppUpdate: () -> Unit,
     onDismissBanner: () -> Unit,
     onPickStudioFile: () -> Unit,
     onStudioCategoryChange: (StudioCategory) -> Unit,
@@ -122,6 +143,8 @@ fun DropDLAppRoot(
     onOpenRecord: (DownloadRecord) -> Unit,
     onShareRecord: (DownloadRecord) -> Unit,
     onSendToStudio: (DownloadRecord) -> Unit,
+    onRetryRecord: (DownloadRecord) -> Unit,
+    onClearFailed: () -> Unit,
     onDeleteRecord: (DownloadRecord, Boolean) -> Unit
 ) {
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -133,32 +156,74 @@ fun DropDLAppRoot(
             containerColor = DropDLPaper,
             titleContentColor = DropDLInk,
             textContentColor = DropDLMuted,
-            title = { Text("yt-dlp Engine", fontWeight = FontWeight.Bold) },
+            title = { Text("Updates & Engine", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Installed: ${uiState.engineVersion ?: "Bundled"}. Auto-checks every 12 hours.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    UpdateChannelOption.entries.forEach { option ->
-                        Row(
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DropDLCloud
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { chosenChannel = option }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            RadioButton(
-                                selected = chosenChannel == option,
-                                onClick = { chosenChannel = option },
-                                colors = RadioButtonDefaults.colors(selectedColor = DropDLCoral)
-                            )
                             Text(
-                                text = option.label,
+                                text = "DropDL App v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = DropDLInk
                             )
+                            OutlinedButton(
+                                onClick = {
+                                    showUpdateDialog = false
+                                    onCheckAppUpdate()
+                                },
+                                enabled = !uiState.isCheckingAppUpdate,
+                                shape = RoundedCornerShape(9.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (uiState.isCheckingAppUpdate) "Checking..." else "Check for App Update")
+                            }
+                        }
+                    }
+
+                    HairlineDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "yt-dlp Engine (${uiState.engineVersion ?: "Bundled"})",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DropDLInk
+                        )
+                        Text(
+                            text = "Auto-checks every 12 hours in background.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DropDLMuted
+                        )
+                        UpdateChannelOption.entries.forEach { option ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { chosenChannel = option }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = chosenChannel == option,
+                                    onClick = { chosenChannel = option },
+                                    colors = RadioButtonDefaults.colors(selectedColor = DropDLCoral)
+                                )
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DropDLInk
+                                )
+                            }
                         }
                     }
                 }
@@ -172,7 +237,7 @@ fun DropDLAppRoot(
                     colors = ButtonDefaults.buttonColors(containerColor = DropDLCoral, contentColor = Color.White),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Update Now")
+                    Text("Update yt-dlp")
                 }
             },
             dismissButton = {
@@ -196,20 +261,27 @@ fun DropDLAppRoot(
     ) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0),
             topBar = {
                 DropDLHeader(
                     engineReady = uiState.engineReady,
                     engineVersion = uiState.engineVersion,
-                    isUpdating = uiState.isUpdatingEngine,
+                    isUpdating = uiState.isUpdatingEngine || uiState.isCheckingAppUpdate,
+                    hasAppUpdate = uiState.availableAppUpdate != null,
                     onUpdateClick = { showUpdateDialog = true }
                 )
             },
             bottomBar = {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .background(DropDLInkElevated)
+                        .navigationBarsPadding()
+                ) {
                     HairlineDivider(color = DropDLInkLine)
                     NavigationBar(
                         containerColor = DropDLInkElevated,
-                        tonalElevation = 0.dp
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets(0)
                     ) {
                         NavigationBarItem(
                             selected = selectedTab == DropDLTab.DOWNLOAD,
@@ -273,7 +345,19 @@ fun DropDLAppRoot(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .imePadding()
             ) {
+                uiState.availableAppUpdate?.let { update ->
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        AppUpdateCard(
+                            update = update,
+                            progress = uiState.appUpdateDownloadProgress,
+                            onInstall = onInstallAppUpdate,
+                            onDismiss = onDismissAppUpdate
+                        )
+                    }
+                }
+
                 if (!uiState.engineInitError.isNullOrBlank()) {
                     Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         NoticeBanner(text = uiState.engineInitError, isError = true, onDismiss = null)
@@ -300,7 +384,8 @@ fun DropDLAppRoot(
                         onPreviewClick = onPreviewClick,
                         onSaveThumbnailClick = onSaveThumbnailClick,
                         onStartDownload = onStartDownload,
-                        onCancelDownload = onCancelDownload
+                        onCancelDownload = onCancelDownload,
+                        onRemoveQueued = onRemoveQueued
                     )
                     DropDLTab.STUDIO -> StudioTab(
                         selection = uiState.studioSelection,
@@ -316,6 +401,8 @@ fun DropDLAppRoot(
                         onOpenRecord = onOpenRecord,
                         onShareRecord = onShareRecord,
                         onSendToStudio = onSendToStudio,
+                        onRetryRecord = onRetryRecord,
+                        onClearFailed = onClearFailed,
                         onDeleteRecord = onDeleteRecord
                     )
                 }
@@ -329,12 +416,14 @@ private fun DropDLHeader(
     engineReady: Boolean,
     engineVersion: String?,
     isUpdating: Boolean,
+    hasAppUpdate: Boolean,
     onUpdateClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -357,13 +446,15 @@ private fun DropDLHeader(
                     )
                 }
             }
-            Text(
-                text = "DropDL",
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.6).sp
-            )
+            Column {
+                Text(
+                    text = "DropDL",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.6).sp
+                )
+            }
         }
 
         Surface(
@@ -371,7 +462,7 @@ private fun DropDLHeader(
             enabled = engineReady && !isUpdating,
             shape = RoundedCornerShape(99.dp),
             color = DropDLInkElevated,
-            border = BorderStroke(1.dp, DropDLInkLine)
+            border = BorderStroke(1.dp, if (hasAppUpdate) DropDLCoral else DropDLInkLine)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -389,12 +480,19 @@ private fun DropDLHeader(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(if (engineReady) DropDLGreen else DropDLCoral)
+                            .background(
+                                when {
+                                    hasAppUpdate -> DropDLCoral
+                                    engineReady -> DropDLGreen
+                                    else -> DropDLCoral
+                                }
+                            )
                     )
                 }
                 Text(
                     text = when {
                         isUpdating -> "Updating..."
+                        hasAppUpdate -> "Update ready"
                         !engineReady -> "Engine offline"
                         !engineVersion.isNullOrBlank() -> "yt-dlp $engineVersion"
                         else -> "On-device ready"
@@ -410,6 +508,81 @@ private fun DropDLHeader(
 }
 
 @Composable
+private fun AppUpdateCard(
+    update: AppUpdateInfo,
+    progress: Float?,
+    onInstall: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = DropDLInkElevated,
+        border = BorderStroke(1.dp, DropDLCoral)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = DropDLCoral)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "DropDL ${update.versionTag} available",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Update directly in-app (${update.asset.name})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DropDLMutedLight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (progress == null) {
+                    Button(
+                        onClick = onInstall,
+                        colors = ButtonDefaults.buttonColors(containerColor = DropDLCoral, contentColor = Color.White),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("Install", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = DropDLMutedLight, modifier = Modifier.size(16.dp))
+                    }
+                } else {
+                    Text(
+                        text = "${progress.roundToInt()}%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DropDLCoral
+                    )
+                }
+            }
+            if (progress != null) {
+                LinearProgressIndicator(
+                    progress = { (progress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp)),
+                    color = DropDLCoral,
+                    trackColor = DropDLInkLine
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DownloadTab(
     uiState: DownloadUiState,
     urlText: String,
@@ -418,7 +591,8 @@ private fun DownloadTab(
     onPreviewClick: (String) -> Unit,
     onSaveThumbnailClick: () -> Unit,
     onStartDownload: (DownloadConfig) -> Unit,
-    onCancelDownload: () -> Unit
+    onCancelDownload: () -> Unit,
+    onRemoveQueued: (String) -> Unit
 ) {
     var mode by rememberSaveable { mutableStateOf(DownloadMode.VIDEO) }
     var quality by rememberSaveable { mutableStateOf(VideoQuality.BEST) }
@@ -427,6 +601,9 @@ private fun DownloadTab(
     var audioBitrate by rememberSaveable { mutableStateOf(AudioBitrate.BEST) }
     var gifFps by rememberSaveable { mutableIntStateOf(12) }
     var gifWidth by rememberSaveable { mutableIntStateOf(480) }
+    var customGifWidthText by rememberSaveable { mutableStateOf("480") }
+    var customGifFpsText by rememberSaveable { mutableStateOf("12") }
+    var useCustomGifDims by rememberSaveable { mutableStateOf(false) }
     var downloadPlaylist by rememberSaveable { mutableStateOf(false) }
     var playlistLimit by rememberSaveable { mutableIntStateOf(10) }
     var includeSubtitles by rememberSaveable { mutableStateOf(false) }
@@ -445,12 +622,42 @@ private fun DownloadTab(
 
     val extractedUrl = UrlExtractor.extractFirstUrl(urlText)
 
+    fun applyQuickPreset(preset: QuickPreset) {
+        when (preset) {
+            QuickPreset.BEST_HD -> {
+                mode = DownloadMode.VIDEO
+                quality = VideoQuality.BEST
+                videoContainer = VideoContainer.MP4
+                muteVideo = false
+            }
+            QuickPreset.WHATSAPP -> {
+                mode = DownloadMode.VIDEO
+                quality = VideoQuality.P720
+                videoContainer = VideoContainer.MP4
+                muteVideo = false
+            }
+            QuickPreset.MUSIC_MP3 -> {
+                mode = DownloadMode.AUDIO
+                audioFormat = AudioFormat.MP3
+                audioBitrate = AudioBitrate.BEST
+            }
+            QuickPreset.CLIP_GIF -> {
+                mode = DownloadMode.GIF
+                gifWidth = 480
+                gifFps = 12
+                useCustomGifDims = false
+            }
+        }
+    }
+
     fun submitDownload() {
         val cleanUrl = UrlExtractor.extractFirstUrl(urlText)
         if (cleanUrl == null) {
             localValidationError = "Paste a valid video link first."
             return
         }
+        val finalGifW = if (useCustomGifDims) customGifWidthText.toIntOrNull()?.coerceIn(160, 1080) ?: gifWidth else gifWidth
+        val finalGifFps = if (useCustomGifDims) customGifFpsText.toIntOrNull()?.coerceIn(5, 30) ?: gifFps else gifFps
         localValidationError = null
         onStartDownload(
             DownloadConfig(
@@ -460,8 +667,8 @@ private fun DownloadTab(
                 videoContainer = videoContainer,
                 audioFormat = audioFormat,
                 audioBitrate = audioBitrate,
-                gifFps = gifFps,
-                gifWidth = gifWidth,
+                gifFps = finalGifFps,
+                gifWidth = finalGifW,
                 downloadPlaylist = downloadPlaylist,
                 playlistLimit = playlistLimit,
                 includeSubtitles = includeSubtitles,
@@ -496,7 +703,7 @@ private fun DownloadTab(
                         color = Color.White
                     )
                     Text(
-                        text = "Video, audio, or GIFs — downloaded right on your phone.",
+                        text = "Video, audio, playlists, or GIFs — 100% on your phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = DropDLMutedLight
                     )
@@ -507,6 +714,12 @@ private fun DownloadTab(
         uiState.activeDownload?.let { active ->
             item {
                 ActiveDownloadSheet(active = active, onCancel = onCancelDownload)
+            }
+        }
+
+        if (uiState.queuedDownloads.isNotEmpty()) {
+            item {
+                QueueStrip(queued = uiState.queuedDownloads, onRemove = onRemoveQueued)
             }
         }
 
@@ -635,6 +848,32 @@ private fun DownloadTab(
 
                     HairlineDivider()
 
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel("Quick presets")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            QuickPreset.entries.forEach { preset ->
+                                Surface(
+                                    onClick = { applyQuickPreset(preset) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = DropDLCloud
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DropDLInk,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionLabel("Download mode")
                         SegmentedRow(
@@ -673,17 +912,50 @@ private fun DownloadTab(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SectionLabel("GIF size & frame rate")
                             PillSelectorRow(
-                                options = listOf(360, 480, 640),
-                                selected = gifWidth,
-                                labelOf = { "${it}px wide" },
-                                onSelect = { gifWidth = it }
+                                options = listOf(360, 480, 640, -1),
+                                selected = if (useCustomGifDims) -1 else gifWidth,
+                                labelOf = { if (it == -1) "Custom" else "${it}px" },
+                                onSelect = {
+                                    if (it == -1) {
+                                        useCustomGifDims = true
+                                    } else {
+                                        useCustomGifDims = false
+                                        gifWidth = it
+                                    }
+                                }
                             )
-                            PillSelectorRow(
-                                options = listOf(10, 12, 15),
-                                selected = gifFps,
-                                labelOf = { "$it fps" },
-                                onSelect = { gifFps = it }
-                            )
+                            if (!useCustomGifDims) {
+                                PillSelectorRow(
+                                    options = listOf(10, 12, 15, 24),
+                                    selected = gifFps,
+                                    labelOf = { "$it fps" },
+                                    onSelect = { gifFps = it }
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = customGifWidthText,
+                                        onValueChange = { customGifWidthText = it },
+                                        label = { Text("Width (px)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = customGifFpsText,
+                                        onValueChange = { customGifFpsText = it },
+                                        label = { Text("FPS (5–30)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -868,32 +1140,68 @@ private fun DownloadTab(
                         }
                     }
 
-                    if (uiState.activeDownload == null) {
-                        Button(
-                            onClick = ::submitDownload,
-                            enabled = uiState.engineReady && urlText.isNotBlank(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = DropDLCoral,
-                                contentColor = Color.White,
-                                disabledContainerColor = DropDLCoral.copy(alpha = 0.45f),
-                                disabledContentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                text = when (mode) {
-                                    DownloadMode.AUDIO -> if (downloadPlaylist) "Save Audio Playlist" else "Save Audio"
-                                    DownloadMode.GIF -> "Save Animated GIF"
-                                    DownloadMode.VIDEO -> if (downloadPlaylist) "Save Video Playlist" else "Save Video"
-                                },
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Button(
+                        onClick = ::submitDownload,
+                        enabled = uiState.engineReady && urlText.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DropDLCoral,
+                            contentColor = Color.White,
+                            disabledContainerColor = DropDLCoral.copy(alpha = 0.45f),
+                            disabledContentColor = Color.White
+                        )
+                    ) {
+                        val verb = if (uiState.activeDownload != null) "Add to Queue" else when (mode) {
+                            DownloadMode.AUDIO -> if (downloadPlaylist) "Save Audio Playlist" else "Save Audio"
+                            DownloadMode.GIF -> "Save Animated GIF"
+                            DownloadMode.VIDEO -> if (downloadPlaylist) "Save Video Playlist" else "Save Video"
                         }
+                        Text(text = verb, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueStrip(
+    queued: List<QueuedDownload>,
+    onRemove: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = DropDLInkElevated,
+        border = BorderStroke(1.dp, DropDLInkLine)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SectionLabel("Up next (${queued.size})", color = DropDLMutedLight)
+            queued.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${item.config.mode.label} · ${item.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onRemove(item.id) }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = DropDLMutedLight, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -920,18 +1228,39 @@ private fun PreviewStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!preview.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = preview.thumbnailUrl,
-                    contentDescription = preview.title,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
-                        .size(width = 86.dp, height = 54.dp)
+                        .size(width = 104.dp, height = 60.dp)
                         .clip(RoundedCornerShape(8.dp))
-                )
+                ) {
+                    AsyncImage(
+                        model = preview.thumbnailUrl,
+                        contentDescription = preview.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (preview.durationText.isNotBlank()) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(4.dp),
+                            shape = RoundedCornerShape(5.dp),
+                            color = DropDLInk.copy(alpha = 0.85f)
+                        ) {
+                            Text(
+                                text = preview.durationText,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = preview.title,
@@ -943,7 +1272,6 @@ private fun PreviewStrip(
                 )
                 val meta = listOfNotNull(
                     preview.uploader,
-                    preview.durationText.takeIf { it.isNotBlank() },
                     if (preview.isPlaylist) "Playlist" else null
                 ).joinToString(" · ")
                 if (meta.isNotBlank()) {

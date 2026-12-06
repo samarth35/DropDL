@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -72,11 +73,19 @@ fun SavedTab(
     onOpenRecord: (DownloadRecord) -> Unit,
     onShareRecord: (DownloadRecord) -> Unit,
     onSendToStudio: (DownloadRecord) -> Unit,
+    onRetryRecord: (DownloadRecord) -> Unit,
+    onClearFailed: () -> Unit,
     onDeleteRecord: (DownloadRecord, Boolean) -> Unit
 ) {
     var filter by rememberSaveable { mutableStateOf(SavedFilter.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<DownloadRecord?>(null) }
+
+    val completedCount = remember(history) { history.count { it.status == RecordStatus.COMPLETE } }
+    val totalBytes = remember(history) {
+        history.filter { it.status == RecordStatus.COMPLETE }.sumOf { it.fileSizeBytes }
+    }
+    val hasFailed = remember(history) { history.any { it.status != RecordStatus.COMPLETE } }
 
     val filtered = remember(history, filter, searchQuery) {
         history.filter { record ->
@@ -150,6 +159,31 @@ fun SavedTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (history.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "$completedCount saved · ${formatBytes(totalBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DropDLMutedLight,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (hasFailed) {
+                        TextButton(
+                            onClick = onClearFailed,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Clear failed", color = DropDLCoral, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             OutlinedTextField(
                 value = searchQuery,
@@ -229,6 +263,7 @@ fun SavedTab(
                     onOpen = { onOpenRecord(record) },
                     onShare = { onShareRecord(record) },
                     onStudio = { onSendToStudio(record) },
+                    onRetry = { onRetryRecord(record) },
                     onDeleteClick = { pendingDelete = record }
                 )
             }
@@ -242,6 +277,7 @@ private fun SavedRecordCard(
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onStudio: () -> Unit,
+    onRetry: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
     Surface(
@@ -340,6 +376,12 @@ private fun SavedRecordCard(
                             Spacer(Modifier.width(5.dp))
                             Text("Studio", color = DropDLMutedLight, fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                } else if (record.url.startsWith("http", ignoreCase = true)) {
+                    TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Retry", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 } else {
                     Spacer(Modifier.width(1.dp))

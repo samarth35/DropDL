@@ -10,8 +10,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 
 /**
- * Initializes the on-device yt-dlp and FFmpeg binaries, schedules silent yt-dlp
- * auto-updates, and exposes the shared repository.
+ * Initializes the on-device yt-dlp and FFmpeg binaries, checks for app and yt-dlp updates,
+ * and exposes the shared repository.
  */
 class DropDLApplication : Application() {
     lateinit var repository: DownloadRepository
@@ -22,6 +22,7 @@ class DropDLApplication : Application() {
         createNotificationChannel()
         repository = DownloadRepository(this)
         initMediaEngine()
+        repository.checkForAppUpdate(silent = true)
     }
 
     private fun initMediaEngine() {

@@ -3,8 +3,10 @@ package com.samarth.dropdl.service
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
+import com.samarth.dropdl.BuildConfig
 import com.samarth.dropdl.data.DeleteFileResult
 import com.samarth.dropdl.data.DownloadHistoryStore
 import com.samarth.dropdl.data.DownloadRecord
@@ -15,6 +17,8 @@ import com.samarth.dropdl.ffmpeg.FfmpegCommandBuilder
 import com.samarth.dropdl.ffmpeg.FfmpegRunner
 import com.samarth.dropdl.ffmpeg.StudioCategory
 import com.samarth.dropdl.ffmpeg.StudioRequest
+import com.samarth.dropdl.util.AppUpdateInfo
+import com.samarth.dropdl.util.AppUpdater
 import com.samarth.dropdl.util.DownloadConfig
 import com.samarth.dropdl.util.DownloadMode
 import com.samarth.dropdl.util.DownloadOptions
@@ -55,6 +59,13 @@ data class ActiveDownload(
     val etaSeconds: Long
 )
 
+data class QueuedDownload(
+    val id: String,
+    val config: DownloadConfig,
+    val title: String,
+    val thumbnailUrl: String?
+)
+
 data class ActiveStudioJob(
     val id: String,
     val title: String,
@@ -74,11 +85,15 @@ data class DownloadUiState(
     val engineInitError: String? = null,
     val updateChannel: UpdateChannelOption = UpdateChannelOption.STABLE,
     val isUpdatingEngine: Boolean = false,
+    val availableAppUpdate: AppUpdateInfo? = null,
+    val isCheckingAppUpdate: Boolean = false,
+    val appUpdateDownloadProgress: Float? = null,
     val isFetchingPreview: Boolean = false,
     val isSavingThumbnail: Boolean = false,
     val preview: MediaPreview? = null,
     val previewError: String? = null,
     val activeDownload: ActiveDownload? = null,
+    val queuedDownloads: List<QueuedDownload> = emptyList(),
     val activeStudioJob: ActiveStudioJob? = null,
     val studioSelection: StudioSelection? = null,
     val history: List<DownloadRecord> = emptyList(),
@@ -86,8 +101,8 @@ data class DownloadUiState(
 )
 
 /**
- * Shared repository coordinating yt-dlp previews, auto-updates, foreground downloads,
- * FFmpeg Studio jobs, and real file deletion from Android storage.
+ * Shared repository coordinating yt-dlp previews, auto-updates, in-app self-updates,
+ * queued foreground downloads, FFmpeg Studio jobs, and real file deletion.
  */
 class DownloadRepository(private val appContext: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -134,6 +149,72 @@ class DownloadRepository(private val appContext: Context) {
 
     fun clearPreviewError() {
         _uiState.update { it.copy(previewError = null) }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.isCheckingAppUpdate) return
+        scope.launch {
+            _uiState.update { it.copy(isCheckingAppUpdate = true) }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    AppUpdater.checkLatestRelease(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        supportedAbis = Build.SUPPORTED_ABIS.toList()
+                    )
+                }
+            }
+            result.onSuccess { updateInfo ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingAppUpdate = false,
+                        availableAppUpdate = updateInfo,
+                        statusBanner = if (updateInfo == null && !silent) {
+                            "DropDL v${BuildConfig.VERSION_NAME} is the latest version."
+                        } else {
+                            it.statusBanner
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingAppUpdate = false,
+                        statusBanner = if (silent) it.statusBanner else "Update check failed: ${friendlyError(err)}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissAppUpdate() {
+        _uiState.update { it.copy(availableAppUpdate = null, appUpdateDownloadProgress = null) }
+    }
+
+    fun downloadAndInstallAppUpdate(context: Context, onReadyToInstall: (Intent) -> Unit) {
+        val update = _uiState.value.availableAppUpdate ?: return
+        if (_uiState.value.appUpdateDownloadProgress != null) return
+        scope.launch {
+            _uiState.update { it.copy(appUpdateDownloadProgress = 0f, statusBanner = null) }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val apk = AppUpdater.downloadApk(context, update.asset) { pct ->
+                        _uiState.update { it.copy(appUpdateDownloadProgress = pct) }
+                    }
+                    AppUpdater.createInstallIntent(context, apk)
+                }
+            }
+            result.onSuccess { intent ->
+                _uiState.update { it.copy(appUpdateDownloadProgress = null) }
+                onReadyToInstall(intent)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        appUpdateDownloadProgress = null,
+                        statusBanner = "App download failed: ${friendlyError(err)}"
+                    )
+                }
+            }
+        }
     }
 
     fun setStudioSelection(context: Context, uri: Uri, forcedCategory: StudioCategory? = null) {
@@ -306,28 +387,66 @@ class DownloadRepository(private val appContext: Context) {
     }
 
     fun startDownload(context: Context, config: DownloadConfig) {
-        if (_uiState.value.activeDownload != null) {
-            _uiState.update { it.copy(statusBanner = "A download is already in progress.") }
-            return
-        }
         val trimError = DownloadOptions.validateTrimRange(config)
         if (trimError != null) {
             _uiState.update { it.copy(statusBanner = trimError) }
             return
         }
 
-        val jobId = UUID.randomUUID().toString().replace("-", "")
         val currentPreview = _uiState.value.preview?.takeIf { it.url == config.url }
-        cancelledJobId = null
+        val jobId = UUID.randomUUID().toString().replace("-", "")
 
+        if (_uiState.value.activeDownload != null) {
+            if (_uiState.value.queuedDownloads.size >= MAX_QUEUE_SIZE) {
+                _uiState.update { it.copy(statusBanner = "Download queue is full ($MAX_QUEUE_SIZE max).") }
+                return
+            }
+            val queued = QueuedDownload(
+                id = jobId,
+                config = config,
+                title = currentPreview?.title ?: config.url,
+                thumbnailUrl = currentPreview?.thumbnailUrl
+            )
+            _uiState.update {
+                it.copy(
+                    queuedDownloads = it.queuedDownloads + queued,
+                    statusBanner = "Added to queue (#${it.queuedDownloads.size + 1})"
+                )
+            }
+            return
+        }
+
+        launchDownloadService(
+            context = context,
+            jobId = jobId,
+            config = config,
+            title = currentPreview?.title,
+            thumbnailUrl = currentPreview?.thumbnailUrl
+        )
+    }
+
+    fun removeFromQueue(id: String) {
+        _uiState.update { state ->
+            state.copy(queuedDownloads = state.queuedDownloads.filterNot { it.id == id })
+        }
+    }
+
+    private fun launchDownloadService(
+        context: Context,
+        jobId: String,
+        config: DownloadConfig,
+        title: String?,
+        thumbnailUrl: String?
+    ) {
+        cancelledJobId = null
         _uiState.update {
             it.copy(
                 statusBanner = null,
                 activeDownload = ActiveDownload(
                     id = jobId,
                     url = config.url,
-                    title = currentPreview?.title ?: "Preparing download...",
-                    thumbnailUrl = currentPreview?.thumbnailUrl,
+                    title = title ?: "Preparing download...",
+                    thumbnailUrl = thumbnailUrl,
                     progress = 0f,
                     statusText = "Starting...",
                     etaSeconds = -1L
@@ -339,8 +458,8 @@ class DownloadRepository(private val appContext: Context) {
             action = DownloadService.ACTION_START
             putExtra(DownloadService.EXTRA_JOB_ID, jobId)
             putExtra(DownloadService.EXTRA_CONFIG, config)
-            putExtra(DownloadService.EXTRA_TITLE, currentPreview?.title)
-            putExtra(DownloadService.EXTRA_THUMBNAIL, currentPreview?.thumbnailUrl)
+            putExtra(DownloadService.EXTRA_TITLE, title)
+            putExtra(DownloadService.EXTRA_THUMBNAIL, thumbnailUrl)
         }
         ContextCompat.startForegroundService(context, intent)
     }
@@ -539,21 +658,33 @@ class DownloadRepository(private val appContext: Context) {
     }
 
     internal fun finishJob(records: List<DownloadRecord>, bannerMessage: String?) {
+        var nextQueued: QueuedDownload? = null
         _uiState.update { state ->
             val newIds = records.map { it.id }.toSet()
             val updatedHistory = (records + state.history.filterNot { it.id in newIds }).take(150)
             historyStore.save(updatedHistory)
+            nextQueued = state.queuedDownloads.firstOrNull()
+            val remainingQueue = if (nextQueued != null) state.queuedDownloads.drop(1) else emptyList()
             state.copy(
                 activeDownload = null,
+                queuedDownloads = remainingQueue,
                 history = updatedHistory,
                 statusBanner = bannerMessage
             )
         }
+        nextQueued?.let { next ->
+            scope.launch {
+                launchDownloadService(
+                    context = appContext,
+                    jobId = next.id,
+                    config = next.config,
+                    title = next.title,
+                    thumbnailUrl = next.thumbnailUrl
+                )
+            }
+        }
     }
 
-    /**
-     * Deletes a record from history and optionally deletes the actual file on-device.
-     */
     fun deleteRecord(context: Context, record: DownloadRecord, deleteFileFromDevice: Boolean): DeleteFileResult {
         if (!deleteFileFromDevice) {
             removeRecordFromHistory(record.id)
@@ -598,6 +729,14 @@ class DownloadRepository(private val appContext: Context) {
         pendingDeleteRecordId = null
     }
 
+    fun clearFailedHistory() {
+        _uiState.update { state ->
+            val updated = state.history.filter { it.status == RecordStatus.COMPLETE }
+            historyStore.save(updated)
+            state.copy(history = updated, statusBanner = "Cleared failed items.")
+        }
+    }
+
     private fun removeRecordFromHistory(id: String) {
         _uiState.update { state ->
             val updated = state.history.filterNot { it.id == id }
@@ -626,6 +765,7 @@ class DownloadRepository(private val appContext: Context) {
         private const val KEY_LAST_UPDATE_MS = "last_ytdlp_update_ms"
         private const val KEY_UPDATE_CHANNEL = "ytdlp_update_channel"
         private const val AUTO_UPDATE_INTERVAL_MS = 12L * 60L * 60L * 1000L
+        private const val MAX_QUEUE_SIZE = 10
 
         fun friendlyError(throwable: Throwable): String {
             val raw = throwable.message?.trim().orEmpty()

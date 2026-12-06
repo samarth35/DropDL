@@ -122,12 +122,15 @@ class DownloadService : Service() {
                 if (repo.isCancelled(jobId)) return@execute
                 val rawClamped = progress.coerceIn(0f, 100f)
                 val uiProgress = if (config.mode == DownloadMode.GIF) rawClamped * 0.7f else rawClamped
+                val speed = parseSpeed(line)
                 val statusText = when {
                     line.contains("[ExtractAudio]", ignoreCase = true) ||
                         line.contains("[Merger]", ignoreCase = true) ||
                         line.contains("[ffmpeg]", ignoreCase = true) -> "Finalizing file..."
                     rawClamped >= 99.5f -> "Processing..."
-                    etaInSeconds > 0 -> "Downloading... (${etaInSeconds}s left)"
+                    speed != null && etaInSeconds > 0 -> "$speed · ${etaInSeconds}s left"
+                    speed != null -> speed
+                    etaInSeconds > 0 -> "Downloading · ${etaInSeconds}s left"
                     else -> "Downloading..."
                 }
                 repo.updateProgress(
@@ -353,12 +356,17 @@ class DownloadService : Service() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
+    private fun parseSpeed(line: String): String? {
+        return speedRegex.find(line)?.groupValues?.getOrNull(1)?.trim()
+    }
+
     override fun onDestroy() {
         serviceScope.cancel()
         super.onDestroy()
     }
 
     companion object {
+        private val speedRegex = Regex("""at\s+([0-9.]+\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
         const val ACTION_START = "com.samarth.dropdl.action.START"
         const val ACTION_CANCEL = "com.samarth.dropdl.action.CANCEL"
         const val EXTRA_JOB_ID = "job_id"
