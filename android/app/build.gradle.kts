@@ -66,19 +66,6 @@ android {
         }
     }
 
-    val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2)
-    applicationVariants.all {
-        val baseVersionCode = defaultConfig.versionCode ?: 1
-        outputs
-            .map { it as com.android.build.gradle.api.ApkVariantOutput }
-            .forEach { output ->
-                val abiName = output.getFilter(com.android.build.OutputFile.ABI)
-                if (abiName != null) {
-                    output.versionCodeOverride = (abiCodes[abiName] ?: 0) * 1000000 + baseVersionCode
-                }
-            }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -97,6 +84,21 @@ android {
         jniLibs {
             useLegacyPackaging = true
             excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
+}
+
+androidComponents {
+    val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2)
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abiName = output.filters.find {
+                it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI
+            }?.identifier
+            val baseCode = output.versionCode.orNull ?: 2
+            if (abiName != null) {
+                output.versionCode.set((abiCodes[abiName] ?: 0) * 1000000 + baseCode)
+            }
         }
     }
 }
