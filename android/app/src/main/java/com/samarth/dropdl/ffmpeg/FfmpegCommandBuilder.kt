@@ -92,11 +92,11 @@ enum class ImageOutputFormat(val label: String, val ext: String) {
 }
 
 enum class ImageResizePreset(val label: String, val scaleExpr: String) {
-    W1920("1920px", "scale='min(1920,iw)':-1"),
-    W1280("1280px", "scale='min(1280,iw)':-1"),
-    W800("800px", "scale='min(800,iw)':-1"),
-    W512("512px", "scale='min(512,iw)':-1"),
-    HALF("50%", "scale='trunc(iw/2)*2':'trunc(ih/2)*2'"),
+    W1920("1920px", "scale=min(1920\\,iw):-1"),
+    W1280("1280px", "scale=min(1280\\,iw):-1"),
+    W800("800px", "scale=min(800\\,iw):-1"),
+    W512("512px", "scale=min(512\\,iw):-1"),
+    HALF("50%", "scale=trunc(iw/2)*2:trunc(ih/2)*2"),
     CUSTOM("Custom", "")
 }
 
@@ -284,16 +284,16 @@ object FfmpegCommandBuilder {
         val autoDim = if (ensureEven) "-2" else "-1"
         if (request.imageResize != ImageResizePreset.CUSTOM) {
             return when (request.imageResize) {
-                ImageResizePreset.HALF -> "scale='trunc(iw/2)*2':'trunc(ih/2)*2'"
+                ImageResizePreset.HALF -> "scale=trunc(iw/2)*2:trunc(ih/2)*2"
                 else -> request.imageResize.scaleExpr.replace(":-1", ":$autoDim")
             }
         }
         if (request.customResizeByPercent) {
             val factor = request.customScalePercent.coerceIn(10, 200) / 100.0
             return if (ensureEven) {
-                String.format(Locale.US, "scale='trunc(iw*%.2f/2)*2':'trunc(ih*%.2f/2)*2'", factor, factor)
+                String.format(Locale.US, "scale=trunc(iw*%.2f/2)*2:trunc(ih*%.2f/2)*2", factor, factor)
             } else {
-                String.format(Locale.US, "scale='round(iw*%.2f)':'round(ih*%.2f)'", factor, factor)
+                String.format(Locale.US, "scale=round(iw*%.2f):round(ih*%.2f)", factor, factor)
             }
         }
         val rawW = request.customWidthPx.trim().toIntOrNull()?.takeIf { it > 0 }
@@ -304,7 +304,7 @@ object FfmpegCommandBuilder {
             w != null && h != null -> "scale=$w:$h"
             w != null -> "scale=$w:$autoDim"
             h != null -> "scale=$autoDim:$h"
-            else -> "scale='min(1280,iw)':$autoDim"
+            else -> "scale=min(1280\\,iw):$autoDim"
         }
     }
 
@@ -342,9 +342,35 @@ object FfmpegCommandBuilder {
             args += listOf("-to", String.format(Locale.US, "%.2f", endSeconds))
         }
         args += listOf("-i", inputPath)
-        val filter = "fps=$safeFps,scale='min($safeWidth,iw)':-1:flags=lanczos,split[s0][s1];" +
-            "[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3"
-        args += listOf("-filter_complex", filter, "-loop", "0", outputPath)
+        val filter = "[0:v]fps=$safeFps,scale=min($safeWidth\\,iw):-1:flags=lanczos,split[s0][s1];" +
+            "[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3[out]"
+        args += listOf("-filter_complex", filter, "-map", "[out]", "-an", "-loop", "0", outputPath)
+        return args
+    }
+
+    fun buildSimpleVideoToGifArgs(
+        inputPath: String,
+        outputPath: String,
+        fps: Int = 12,
+        width: Int = 480,
+        startSeconds: Double? = null,
+        endSeconds: Double? = null
+    ): List<String> {
+        val safeFps = fps.coerceIn(5, 30)
+        val safeWidth = width.coerceIn(160, 1080)
+        val args = mutableListOf("-y", "-nostdin")
+        if (startSeconds != null && startSeconds > 0.0) {
+            args += listOf("-ss", String.format(Locale.US, "%.2f", startSeconds))
+        }
+        if (endSeconds != null && endSeconds > (startSeconds ?: 0.0)) {
+            args += listOf("-to", String.format(Locale.US, "%.2f", endSeconds))
+        }
+        args += listOf(
+            "-i", inputPath,
+            "-vf", "fps=$safeFps,scale=min($safeWidth\\,iw):-1:flags=lanczos",
+            "-an", "-loop", "0",
+            outputPath
+        )
         return args
     }
 
@@ -381,7 +407,7 @@ object FfmpegCommandBuilder {
                 }
                 args += listOf(
                     "-i", inputPath,
-                    "-vf", "fps=$safeFps,scale='min($safeWidth,iw)':-1:flags=lanczos",
+                    "-vf", "fps=$safeFps,scale=min($safeWidth\\,iw):-1:flags=lanczos",
                     "-vcodec", "libwebp",
                     "-lossless", "0",
                     "-compression_level", "4",
@@ -405,7 +431,7 @@ object FfmpegCommandBuilder {
                     request.compressPreset.maxWidth
                 }
                 maxWidth?.let { maxW ->
-                    args += listOf("-vf", "scale='min($maxW,iw)':-2")
+                    args += listOf("-vf", "scale=min($maxW\\,iw):-2")
                 }
                 args += listOf(
                     "-c:v", "libx264",
@@ -421,7 +447,7 @@ object FfmpegCommandBuilder {
             StudioTool.WHATSAPP_VIDEO -> {
                 args += listOf(
                     "-i", inputPath,
-                    "-vf", "scale='min(1280,iw)':-2",
+                    "-vf", "scale=min(1280\\,iw):-2",
                     "-c:v", "libx264",
                     "-preset", "veryfast",
                     "-crf", "28",

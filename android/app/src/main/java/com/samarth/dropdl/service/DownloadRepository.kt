@@ -19,6 +19,7 @@ import com.samarth.dropdl.ffmpeg.StudioCategory
 import com.samarth.dropdl.ffmpeg.StudioRequest
 import com.samarth.dropdl.util.AppUpdateInfo
 import com.samarth.dropdl.util.AppUpdater
+import com.samarth.dropdl.util.DirectMediaFetcher
 import com.samarth.dropdl.util.DownloadConfig
 import com.samarth.dropdl.util.DownloadMode
 import com.samarth.dropdl.util.DownloadOptions
@@ -257,15 +258,28 @@ class DownloadRepository(private val appContext: Context) {
             _uiState.update { it.copy(isFetchingPreview = true, previewError = null) }
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val info = YoutubeDL.getInstance().getInfo(url)
-                    MediaPreview(
-                        url = url,
-                        title = info.title?.takeIf { t -> t.isNotBlank() } ?: "Media ready",
-                        uploader = info.uploader?.takeIf { u -> u.isNotBlank() },
-                        durationText = DownloadOptions.formatDuration(info.duration),
-                        thumbnailUrl = info.thumbnail?.takeIf { th -> th.isNotBlank() },
-                        isPlaylist = url.contains("list=", ignoreCase = true)
-                    )
+                    val xInfo = DirectMediaFetcher.fetchXMediaInfo(url)
+                    if (xInfo != null) {
+                        MediaPreview(
+                            url = url,
+                            title = xInfo.title,
+                            uploader = xInfo.uploader,
+                            durationText = if (xInfo.isGif) "GIF" else "",
+                            thumbnailUrl = xInfo.thumbnailUrl,
+                            isPlaylist = false
+                        )
+                    } else {
+                        val normalized = DirectMediaFetcher.normalizeSocialUrl(url)
+                        val info = YoutubeDL.getInstance().getInfo(normalized)
+                        MediaPreview(
+                            url = url,
+                            title = info.title?.takeIf { t -> t.isNotBlank() } ?: "Media ready",
+                            uploader = info.uploader?.takeIf { u -> u.isNotBlank() },
+                            durationText = DownloadOptions.formatDuration(info.duration),
+                            thumbnailUrl = info.thumbnail?.takeIf { th -> th.isNotBlank() },
+                            isPlaylist = url.contains("list=", ignoreCase = true)
+                        )
+                    }
                 }
             }
             result.onSuccess { preview ->

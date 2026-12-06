@@ -44,10 +44,17 @@ object FfmpegRunner {
             .filter { it.isNotBlank() }
             .joinToString(":")
 
+        val existingPath = System.getenv("PATH").orEmpty()
+        val fullPath = listOf(existingPath, context.applicationInfo.nativeLibraryDir)
+            .filter { it.isNotBlank() }
+            .joinToString(":")
+
         val command = listOf(ffmpegBin.absolutePath) + args
         val builder = ProcessBuilder(command).apply {
             redirectErrorStream(true)
             environment()["LD_LIBRARY_PATH"] = ldPath
+            environment()["TMPDIR"] = context.cacheDir.absolutePath
+            environment()["PATH"] = fullPath
         }
 
         val process = builder.start()

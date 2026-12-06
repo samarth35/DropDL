@@ -30,6 +30,8 @@ class FfmpegCommandBuilderTest {
         assertTrue(fcIndex >= 0)
         assertTrue(args[fcIndex + 1].contains("palettegen"))
         assertTrue(args[fcIndex + 1].contains("paletteuse"))
+        assertTrue(args.contains("-map"))
+        assertTrue(args.contains("-an"))
     }
 
     @Test
@@ -71,7 +73,7 @@ class FfmpegCommandBuilderTest {
             "/tmp/out.mp4",
             StudioRequest(tool = StudioTool.WHATSAPP_VIDEO)
         )
-        assertTrue(waArgs.contains("scale='min(1280,iw)':-2"))
+        assertTrue(waArgs.contains("scale=min(1280\\,iw):-2"))
         assertTrue(waArgs.contains("96k"))
 
         val ringArgs = FfmpegCommandBuilder.buildArgs(
@@ -103,7 +105,7 @@ class FfmpegCommandBuilderTest {
             )
         )
         assertTrue(compress.contains("24"))
-        assertTrue(compress.contains("scale='min(1080,iw)':-2"))
+        assertTrue(compress.contains("scale=min(1080\\,iw):-2"))
 
         val volume = FfmpegCommandBuilder.buildArgs(
             "/tmp/in.mp3",
