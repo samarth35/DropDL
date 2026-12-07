@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome Liquid Drop Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="4.2"
+        android:strokeColor="#FFFFFF"
+        android:pathData="M54,23.5 C61.3,32.8 77.5,46.9 77.5,60.5 C77.5,73.3 67,83 54,83 C41,83 30.5,73.3 30.5,60.5 C30.5,46.9 46.7,32.8 54,23.5 Z" />
+
+    <!-- Monochrome Download Arrow & Tray -->
+    <path
+        android:pathData="M54,44 L54,62 M44.5,54 L54,63.5 L63.5,54"
+        android:strokeWidth="5.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <path
+        android:pathData="M43.5,71.5 L64.5,71.5"
+        android:strokeWidth="4.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+</vector>

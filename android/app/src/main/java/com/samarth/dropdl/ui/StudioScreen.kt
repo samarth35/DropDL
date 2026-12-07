@@ -1,11 +1,11 @@
 package com.samarth.dropdl.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Chat
@@ -45,10 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +81,8 @@ import com.samarth.dropdl.ffmpeg.VideoOutputFormat
 import com.samarth.dropdl.ffmpeg.VolumePreset
 import com.samarth.dropdl.service.ActiveStudioJob
 import com.samarth.dropdl.service.StudioSelection
+import com.samarth.dropdl.ui.components.LiquidGlassCard
+import com.samarth.dropdl.ui.components.liquidGlassRim
 import com.samarth.dropdl.util.AudioFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -91,11 +92,18 @@ fun StudioTab(
     selection: StudioSelection?,
     activeStudioJob: ActiveStudioJob?,
     engineReady: Boolean,
+    hasMiniPill: Boolean,
+    scrollConnection: NestedScrollConnection,
     onPickFile: () -> Unit,
     onCategoryChange: (StudioCategory) -> Unit,
     onRunStudio: (StudioSelection, StudioRequest) -> Unit,
-    onCancelStudio: () -> Unit
+    onCancelStudio: () -> Unit,
 ) {
+    val prefs = LocalUiPrefs.current
+    val cs = MaterialTheme.colorScheme
+    val isLight = isLightAppearance(prefs)
+    val contentPad = rememberFloatingScaffoldPadding(hasMiniPill)
+
     val activeCategory = selection?.category ?: StudioCategory.VIDEO
     val availableTools = StudioTool.forCategory(activeCategory)
     var selectedTool by rememberSaveable { mutableStateOf(StudioTool.COMPRESS_VIDEO) }
@@ -172,38 +180,60 @@ fun StudioTab(
             customImageQualityPct = customImageQualityPct,
             imageFilter = imageFilter,
             volumePreset = volumePreset,
-            customVolumePct = customVolumePct
+            customVolumePct = customVolumePct,
         )
     }
 
+    val fieldColors = glassTextFieldColors()
+    val fieldShape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
+    val subCardBg = if (isLight) Color(0xFFF0F2F7) else Color(0xFF141822).copy(alpha = 0.72f)
+    val subCardShape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollConnection),
+        contentPadding = contentPad,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Surface(
+            Column(
+                modifier = Modifier.padding(horizontal = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Media Studio",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = cs.onBackground,
+                )
+                Text(
+                    text = "Compress, resize, crop, convert, trim & filter — powered locally by FFmpeg.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentTint = if (selection == null) cs.primary else null,
                 onClick = onPickFile,
-                shape = RoundedCornerShape(16.dp),
-                color = DropDLInkElevated,
-                border = BorderStroke(1.dp, if (selection == null) Color(0xFF34446B) else DropDLInkLine)
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(DropDLInk),
-                            contentAlignment = Alignment.Center
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.primary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = when (selection?.category) {
@@ -213,7 +243,7 @@ fun StudioTab(
                                     null -> Icons.Rounded.FolderOpen
                                 },
                                 contentDescription = null,
-                                tint = DropDLCoral
+                                tint = cs.primary,
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -221,18 +251,18 @@ fun StudioTab(
                                 text = selection?.displayName ?: "Pick a video, photo, or audio file",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = cs.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = if (selection == null) {
-                                    "Tap to browse · powered locally by FFmpeg"
+                                    "Tap to browse · 100% on-device FFmpeg"
                                 } else {
                                     "Tap to switch file"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DropDLMutedLight
+                                color = cs.onSurfaceVariant,
                             )
                         }
                     }
@@ -243,7 +273,6 @@ fun StudioTab(
                             selected = activeCategory,
                             labelOf = { it.label },
                             onSelect = onCategoryChange,
-                            darkSurface = true
                         )
                     }
                 }
@@ -252,39 +281,35 @@ fun StudioTab(
 
         activeStudioJob?.let { job ->
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = DropDLInkElevated,
-                    border = BorderStroke(1.dp, DropDLCoral)
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    accentTint = cs.primary,
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = job.title,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = cs.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = job.statusText,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DropDLMutedLight
+                                    color = cs.onSurfaceVariant,
                                 )
                             }
                             Text(
                                 text = "${job.progress.roundToInt()}%",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DropDLCoral
+                                color = cs.primary,
                             )
                         }
                         LinearProgressIndicator(
@@ -293,12 +318,12 @@ fun StudioTab(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(99.dp)),
-                            color = DropDLCoral,
-                            trackColor = DropDLInkLine
+                            color = cs.primary,
+                            trackColor = cs.onSurface.copy(alpha = 0.14f),
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = onCancelStudio) {
-                                Text("Cancel", color = DropDLMutedLight)
+                                Text("Cancel", color = cs.onSurfaceVariant)
                             }
                         }
                     }
@@ -308,28 +333,22 @@ fun StudioTab(
 
         if (selection != null) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = DropDLPaper
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         SectionLabel("${activeCategory.label} tools")
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             availableTools.chunked(2).forEach { pair ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     pair.forEach { tool ->
                                         StudioToolTile(
                                             tool = tool,
                                             selected = selectedTool == tool,
                                             modifier = Modifier.weight(1f),
-                                            onClick = { selectedTool = tool }
+                                            onClick = { selectedTool = tool },
                                         )
                                     }
                                     if (pair.size == 1) {
@@ -344,7 +363,7 @@ fun StudioTab(
                         Text(
                             text = selectedTool.description,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DropDLMuted
+                            color = cs.onSurfaceVariant,
                         )
 
                         when (selectedTool) {
@@ -353,38 +372,43 @@ fun StudioTab(
                                     options = VideoCompressPreset.entries,
                                     selected = compressPreset,
                                     labelOf = { it.label },
-                                    onSelect = { compressPreset = it }
+                                    onSelect = { compressPreset = it },
                                 )
                                 if (compressPreset == VideoCompressPreset.CUSTOM) {
-                                    Surface(shape = RoundedCornerShape(12.dp), color = DropDLCloud) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(subCardShape)
+                                            .background(subCardBg)
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text("Compression CRF", fontWeight = FontWeight.SemiBold, color = DropDLInk)
-                                                Text("CRF $customCrf (${if (customCrf <= 22) "Sharp" else if (customCrf <= 28) "Balanced" else "Smaller"})", color = DropDLMuted)
-                                            }
-                                            Slider(
-                                                value = customCrf.toFloat(),
-                                                onValueChange = { customCrf = it.roundToInt() },
-                                                valueRange = 16f..40f,
-                                                colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
-                                            )
-                                            OutlinedTextField(
-                                                value = customCompressMaxWidth,
-                                                onValueChange = { customCompressMaxWidth = it },
-                                                label = { Text("Max width px (optional, e.g. 1080)") },
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = DropDLPaper, unfocusedContainerColor = DropDLPaper)
+                                            Text("Compression CRF", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                                            Text(
+                                                "CRF $customCrf (${if (customCrf <= 22) "Sharp" else if (customCrf <= 28) "Balanced" else "Smaller"})",
+                                                color = cs.onSurfaceVariant,
                                             )
                                         }
+                                        Slider(
+                                            value = customCrf.toFloat(),
+                                            onValueChange = { customCrf = it.roundToInt() },
+                                            valueRange = 16f..40f,
+                                            colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary),
+                                        )
+                                        OutlinedTextField(
+                                            value = customCompressMaxWidth,
+                                            onValueChange = { customCompressMaxWidth = it },
+                                            label = { Text("Max width px (optional, e.g. 1080)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = fieldShape,
+                                            colors = fieldColors,
+                                        )
                                     }
                                 }
                             }
@@ -394,68 +418,70 @@ fun StudioTab(
                                     options = ImageResizePreset.entries,
                                     selected = imageResize,
                                     labelOf = { it.label },
-                                    onSelect = { imageResize = it }
+                                    onSelect = { imageResize = it },
                                 )
                                 if (imageResize == ImageResizePreset.CUSTOM) {
-                                    Surface(shape = RoundedCornerShape(12.dp), color = DropDLCloud) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            SegmentedRow(
-                                                options = listOf(false, true),
-                                                selected = customResizeByPercent,
-                                                labelOf = { if (it) "By Scale %" else "By Pixels (px)" },
-                                                onSelect = { customResizeByPercent = it }
-                                            )
-                                            if (!customResizeByPercent) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                ) {
-                                                    OutlinedTextField(
-                                                        value = customWidthPx,
-                                                        onValueChange = { customWidthPx = it },
-                                                        label = { Text("Width px") },
-                                                        placeholder = { Text("auto") },
-                                                        singleLine = true,
-                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = DropDLPaper, unfocusedContainerColor = DropDLPaper)
-                                                    )
-                                                    OutlinedTextField(
-                                                        value = customHeightPx,
-                                                        onValueChange = { customHeightPx = it },
-                                                        label = { Text("Height px") },
-                                                        placeholder = { Text("auto") },
-                                                        singleLine = true,
-                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = DropDLPaper, unfocusedContainerColor = DropDLPaper)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "Leave width or height blank to keep aspect ratio automatically.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = DropDLMuted
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(subCardShape)
+                                            .background(subCardBg)
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        SegmentedRow(
+                                            options = listOf(false, true),
+                                            selected = customResizeByPercent,
+                                            labelOf = { if (it) "By Scale %" else "By Pixels (px)" },
+                                            onSelect = { customResizeByPercent = it },
+                                        )
+                                        if (!customResizeByPercent) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = customWidthPx,
+                                                    onValueChange = { customWidthPx = it },
+                                                    label = { Text("Width px") },
+                                                    placeholder = { Text("auto") },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = fieldShape,
+                                                    colors = fieldColors,
                                                 )
-                                            } else {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Text("Scale percentage", fontWeight = FontWeight.SemiBold, color = DropDLInk)
-                                                    Text("$customScalePercent%", fontWeight = FontWeight.Bold, color = DropDLCoral)
-                                                }
-                                                Slider(
-                                                    value = customScalePercent.toFloat(),
-                                                    onValueChange = { customScalePercent = it.roundToInt() },
-                                                    valueRange = 10f..200f,
-                                                    colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                                OutlinedTextField(
+                                                    value = customHeightPx,
+                                                    onValueChange = { customHeightPx = it },
+                                                    label = { Text("Height px") },
+                                                    placeholder = { Text("auto") },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = fieldShape,
+                                                    colors = fieldColors,
                                                 )
                                             }
+                                            Text(
+                                                text = "Leave width or height blank to keep aspect ratio automatically.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text("Scale percentage", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                                                Text("$customScalePercent%", fontWeight = FontWeight.Bold, color = cs.primary)
+                                            }
+                                            Slider(
+                                                value = customScalePercent.toFloat(),
+                                                onValueChange = { customScalePercent = it.roundToInt() },
+                                                valueRange = 10f..200f,
+                                                colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary),
+                                            )
                                         }
                                     }
                                 }
@@ -466,12 +492,12 @@ fun StudioTab(
                                     options = AspectRatioPreset.entries,
                                     selected = aspectRatioPreset,
                                     labelOf = { it.label },
-                                    onSelect = { aspectRatioPreset = it }
+                                    onSelect = { aspectRatioPreset = it },
                                 )
                                 if (aspectRatioPreset == AspectRatioPreset.CUSTOM) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         OutlinedTextField(
                                             value = customCropW,
@@ -480,7 +506,8 @@ fun StudioTab(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = fieldShape,
+                                            colors = fieldColors,
                                         )
                                         OutlinedTextField(
                                             value = customCropH,
@@ -489,7 +516,8 @@ fun StudioTab(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = fieldShape,
+                                            colors = fieldColors,
                                         )
                                     }
                                 }
@@ -506,19 +534,19 @@ fun StudioTab(
                                             useCustomGif = false
                                             gifWidth = it
                                         }
-                                    }
+                                    },
                                 )
                                 if (!useCustomGif) {
                                     PillSelectorRow(
                                         options = listOf(10, 12, 15, 24),
                                         selected = gifFps,
                                         labelOf = { "$it fps" },
-                                        onSelect = { gifFps = it }
+                                        onSelect = { gifFps = it },
                                     )
                                 } else {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         OutlinedTextField(
                                             value = customGifWidthText,
@@ -527,7 +555,8 @@ fun StudioTab(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = fieldShape,
+                                            colors = fieldColors,
                                         )
                                         OutlinedTextField(
                                             value = customGifFpsText,
@@ -536,7 +565,8 @@ fun StudioTab(
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = fieldShape,
+                                            colors = fieldColors,
                                         )
                                     }
                                 }
@@ -546,7 +576,7 @@ fun StudioTab(
                                     startLabel = "Start (optional)",
                                     endLabel = "End (optional)",
                                     onStartChange = { startTime = it },
-                                    onEndChange = { endTime = it }
+                                    onEndChange = { endTime = it },
                                 )
                             }
 
@@ -555,7 +585,7 @@ fun StudioTab(
                                     options = AudioFormat.entries,
                                     selected = audioFormat,
                                     labelOf = { it.label },
-                                    onSelect = { audioFormat = it }
+                                    onSelect = { audioFormat = it },
                                 )
                             }
 
@@ -566,7 +596,7 @@ fun StudioTab(
                                     startLabel = "Start (00:05)",
                                     endLabel = "End (00:30)",
                                     onStartChange = { startTime = it },
-                                    onEndChange = { endTime = it }
+                                    onEndChange = { endTime = it },
                                 )
                             }
 
@@ -577,13 +607,13 @@ fun StudioTab(
                                     startLabel = "Start (00:15)",
                                     endLabel = "End (optional, max 30s)",
                                     onStartChange = { startTime = it },
-                                    onEndChange = { endTime = it }
+                                    onEndChange = { endTime = it },
                                 )
                                 SegmentedRow(
                                     options = listOf(AudioFormat.MP3, AudioFormat.M4A),
                                     selected = if (audioFormat == AudioFormat.M4A) AudioFormat.M4A else AudioFormat.MP3,
                                     labelOf = { it.label },
-                                    onSelect = { audioFormat = it }
+                                    onSelect = { audioFormat = it },
                                 )
                             }
 
@@ -597,24 +627,24 @@ fun StudioTab(
                                     options = presets,
                                     selected = speedFactor,
                                     labelOf = { "${it}x" },
-                                    onSelect = { speedFactor = it }
+                                    onSelect = { speedFactor = it },
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text("Custom speed", fontWeight = FontWeight.SemiBold, color = DropDLInk)
+                                    Text("Custom speed", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
                                     Text(
                                         text = String.format(Locale.US, "%.2fx", speedFactor),
                                         fontWeight = FontWeight.Bold,
-                                        color = DropDLCoral
+                                        color = cs.primary,
                                     )
                                 }
                                 Slider(
                                     value = speedFactor,
                                     onValueChange = { speedFactor = (it * 20f).roundToInt() / 20f },
                                     valueRange = 0.25f..4.0f,
-                                    colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                    colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary),
                                 )
                             }
 
@@ -623,7 +653,7 @@ fun StudioTab(
                                     options = RotateOption.entries,
                                     selected = rotateOption,
                                     labelOf = { it.label },
-                                    onSelect = { rotateOption = it }
+                                    onSelect = { rotateOption = it },
                                 )
                             }
 
@@ -632,7 +662,7 @@ fun StudioTab(
                                     options = VideoOutputFormat.entries,
                                     selected = videoFormat,
                                     labelOf = { it.label },
-                                    onSelect = { videoFormat = it }
+                                    onSelect = { videoFormat = it },
                                 )
                             }
 
@@ -643,17 +673,14 @@ fun StudioTab(
                                     label = { Text("Timestamp (e.g. 00:05 or 5)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = DropDLBlue,
-                                        unfocusedBorderColor = DropDLLine
-                                    )
+                                    shape = fieldShape,
+                                    colors = fieldColors,
                                 )
                                 SegmentedRow(
                                     options = listOf(true, false),
                                     selected = frameAsPng,
                                     labelOf = { if (it) "PNG (Lossless)" else "JPG" },
-                                    onSelect = { frameAsPng = it }
+                                    onSelect = { frameAsPng = it },
                                 )
                             }
 
@@ -662,7 +689,7 @@ fun StudioTab(
                                     options = ImageOutputFormat.entries,
                                     selected = imageFormat,
                                     labelOf = { it.label },
-                                    onSelect = { imageFormat = it }
+                                    onSelect = { imageFormat = it },
                                 )
                             }
 
@@ -671,21 +698,21 @@ fun StudioTab(
                                     options = ImageCompressPreset.entries,
                                     selected = imageCompress,
                                     labelOf = { it.label },
-                                    onSelect = { imageCompress = it }
+                                    onSelect = { imageCompress = it },
                                 )
                                 if (imageCompress == ImageCompressPreset.CUSTOM) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Text("Custom image quality", fontWeight = FontWeight.SemiBold, color = DropDLInk)
-                                        Text("$customImageQualityPct%", fontWeight = FontWeight.Bold, color = DropDLCoral)
+                                        Text("Custom image quality", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                                        Text("$customImageQualityPct%", fontWeight = FontWeight.Bold, color = cs.primary)
                                     }
                                     Slider(
                                         value = customImageQualityPct.toFloat(),
                                         onValueChange = { customImageQualityPct = it.roundToInt() },
                                         valueRange = 10f..100f,
-                                        colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                        colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary),
                                     )
                                 }
                             }
@@ -695,7 +722,7 @@ fun StudioTab(
                                     options = ImageFilterPreset.entries,
                                     selected = imageFilter,
                                     labelOf = { it.label },
-                                    onSelect = { imageFilter = it }
+                                    onSelect = { imageFilter = it },
                                 )
                             }
 
@@ -704,21 +731,21 @@ fun StudioTab(
                                     options = VolumePreset.entries,
                                     selected = volumePreset,
                                     labelOf = { it.label },
-                                    onSelect = { volumePreset = it }
+                                    onSelect = { volumePreset = it },
                                 )
                                 if (volumePreset == VolumePreset.CUSTOM) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Text("Custom volume", fontWeight = FontWeight.SemiBold, color = DropDLInk)
-                                        Text("$customVolumePct%", fontWeight = FontWeight.Bold, color = DropDLCoral)
+                                        Text("Custom volume", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                                        Text("$customVolumePct%", fontWeight = FontWeight.Bold, color = cs.primary)
                                     }
                                     Slider(
                                         value = customVolumePct.toFloat(),
                                         onValueChange = { customVolumePct = it.roundToInt() },
                                         valueRange = 10f..300f,
-                                        colors = SliderDefaults.colors(thumbColor = DropDLCoral, activeTrackColor = DropDLCoral)
+                                        colors = SliderDefaults.colors(thumbColor = cs.primary, activeTrackColor = cs.primary),
                                     )
                                 }
                             }
@@ -735,12 +762,12 @@ fun StudioTab(
                                 enabled = engineReady,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle)),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = DropDLCoral,
-                                    contentColor = Color.White
-                                )
+                                    containerColor = cs.primary,
+                                    contentColor = cs.onPrimary,
+                                ),
                             ) {
                                 Text("Run ${selectedTool.label}", style = MaterialTheme.typography.labelLarge)
                                 Spacer(Modifier.width(8.dp))
@@ -759,35 +786,49 @@ private fun StudioToolTile(
     tool: StudioTool,
     selected: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(11.dp),
-        color = if (selected) DropDLInk else DropDLCloud,
-        border = BorderStroke(1.dp, if (selected) DropDLInk else DropDLLine)
+    val prefs = LocalUiPrefs.current
+    val cs = MaterialTheme.colorScheme
+    val isLight = isLightAppearance(prefs)
+    val shape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
+
+    val bg = when {
+        selected -> cs.primary.copy(alpha = if (isLight) 0.16f else 0.24f)
+        isLight -> Color(0xFFF0F2F7)
+        else -> Color(0xFF191E2A)
+    }
+    val border = when {
+        selected -> cs.primary.copy(alpha = 0.85f)
+        isLight -> Color(0x220A0D14)
+        else -> Color.White.copy(alpha = 0.14f)
+    }
+
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(bg, shape)
+            .liquidGlassRim(shape)
+            .border(0.85.dp, border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Icon(
-                imageVector = toolIcon(tool),
-                contentDescription = null,
-                tint = if (selected) DropDLCoral else DropDLInk,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = tool.label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (selected) Color.White else DropDLInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            imageVector = toolIcon(tool),
+            contentDescription = null,
+            tint = if (selected) cs.primary else cs.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = tool.label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) cs.primary else cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -819,11 +860,14 @@ private fun TimeRangeFields(
     startLabel: String,
     endLabel: String,
     onStartChange: (String) -> Unit,
-    onEndChange: (String) -> Unit
+    onEndChange: (String) -> Unit,
 ) {
+    val prefs = LocalUiPrefs.current
+    val shape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
+    val colors = glassTextFieldColors()
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         OutlinedTextField(
             value = startTime,
@@ -831,11 +875,8 @@ private fun TimeRangeFields(
             label = { Text(startLabel) },
             singleLine = true,
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = DropDLBlue,
-                unfocusedBorderColor = DropDLLine
-            )
+            shape = shape,
+            colors = colors,
         )
         OutlinedTextField(
             value = endTime,
@@ -843,11 +884,8 @@ private fun TimeRangeFields(
             label = { Text(endLabel) },
             singleLine = true,
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = DropDLBlue,
-                unfocusedBorderColor = DropDLLine
-            )
+            shape = shape,
+            colors = colors,
         )
     }
 }

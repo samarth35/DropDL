@@ -1,10 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#0D1426"
-        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Deep Obsidian Backdrop -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="46"
+                android:gradientRadius="72"
+                android:startColor="#171E32"
+                android:centerColor="#0B0F1A"
+                android:endColor="#05070C" />
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Top-Right Coral Ambient Bloom -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="78"
+                android:centerY="24"
+                android:gradientRadius="56"
+                android:startColor="#2AFF5E57"
+                android:centerColor="#0EFF5E57"
+                android:endColor="#00FF5E57" />
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Hairline Inner Aura -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="62"
+                android:gradientRadius="42"
+                android:startColor="#24FF6258"
+                android:endColor="#00000000" />
+        </aapt:attr>
+    </path>
 </vector>

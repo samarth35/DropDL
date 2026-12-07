@@ -24,8 +24,8 @@ android {
         applicationId = "com.samarth.dropdl"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.4.1"
+        versionCode = 4
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -95,7 +95,7 @@ androidComponents {
             val abiName = output.filters.find {
                 it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI
             }?.identifier
-            val baseCode = output.versionCode.orNull ?: 2
+            val baseCode = output.versionCode.orNull ?: 4
             if (abiName != null) {
                 output.versionCode.set((abiCodes[abiName] ?: 0) * 1000000 + baseCode)
             }
@@ -118,6 +118,11 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
+    implementation("androidx.media3:media3-exoplayer:1.5.0")
+    implementation("androidx.media3:media3-ui:1.5.0")
+    implementation("dev.chrisbanes.haze:haze:1.3.1")
+    implementation("dev.chrisbanes.haze:haze-materials:1.3.1")
 
     val youtubedlAndroid = "0.18.1"
     implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroid")

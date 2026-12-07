@@ -1,16 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Soft Grounded Drop Shadow -->
     <path
-        android:fillColor="#FF6258"
-        android:pathData="M34,22h40a12,12 0 0,1 12,12v40a12,12 0 0,1 -12,12h-40a12,12 0 0,1 -12,-12v-40a12,12 0 0,1 12,-12z" />
+        android:fillColor="#4D000000"
+        android:pathData="M54,25.5 C61.5,35 78.5,49 78.5,63 C78.5,76 67.5,86 54,86 C40.5,86 29.5,76 29.5,63 C29.5,49 46.5,35 54,25.5 Z" />
+
+    <!-- Sculpted Liquid Drop Badge -->
+    <path android:pathData="M54,23 C61.5,32.5 78,46.8 78,60.5 C78,73.5 67.25,83.5 54,83.5 C40.75,83.5 30,73.5 30,60.5 C30,46.8 46.5,32.5 54,23 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="38"
+                android:startY="25"
+                android:endX="68"
+                android:endY="83"
+                android:startColor="#FF7E75"
+                android:centerColor="#FF544C"
+                android:endColor="#D61F26" />
+        </aapt:attr>
+    </path>
+
+    <!-- Specular Glass Edge Highlight -->
     <path
-        android:pathData="M54,34 L54,60 M42,50 L54,62 L66,50 M38,71 L70,71"
-        android:strokeWidth="6"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.2"
+        android:pathData="M54,23.6 C61.2,32.9 77.4,47.1 77.4,60.5 C77.4,73.1 66.9,82.9 54,82.9 C41.1,82.9 30.6,73.1 30.6,60.5 C30.6,47.1 46.8,32.9 54,23.6 Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="34"
+                android:startY="26"
+                android:endX="72"
+                android:endY="78"
+                android:startColor="#70FFFFFF"
+                android:centerColor="#1EFFFFFF"
+                android:endColor="#08FFFFFF" />
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp Top-Left Liquid Glint -->
+    <path
+        android:fillColor="#2EFFFFFF"
+        android:pathData="M52,29.5 C46.5,36 37,46.5 35.5,56 C35,58.5 38.2,59 38.8,56.5 C40.2,49 47.5,39.5 52.8,32 C53.8,30.6 52.9,28.5 52,29.5 Z" />
+
+    <!-- Bold Geometric Download Arrow & Tray -->
+    <path
+        android:pathData="M54,44.5 L54,62.5 M44.5,54.5 L54,64 L63.5,54.5"
+        android:strokeWidth="5.2"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
+
+    <path
+        android:pathData="M43.5,72 L64.5,72"
+        android:strokeWidth="4.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
 </vector>

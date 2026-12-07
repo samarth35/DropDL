@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,11 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.samarth.dropdl.data.DeleteFileResult
 import com.samarth.dropdl.data.DownloadRecord
+import com.samarth.dropdl.data.DropDLAppearancePrefs
 import com.samarth.dropdl.data.MediaCategory
 import com.samarth.dropdl.ffmpeg.StudioCategory
 import com.samarth.dropdl.ui.DropDLAppRoot
 import com.samarth.dropdl.ui.DropDLTab
 import com.samarth.dropdl.ui.DropDLTheme
+import com.samarth.dropdl.ui.isLightAppearance
 import com.samarth.dropdl.util.DownloadConfig
 import com.samarth.dropdl.util.UrlExtractor
 
@@ -48,6 +51,25 @@ class MainActivity : ComponentActivity() {
             }
             (application as DropDLApplication).repository.setStudioSelection(this, uri)
             selectedTabState = DropDLTab.STUDIO
+        }
+    }
+
+    private val pickCustomBgLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val mime = contentResolver.getType(uri).orEmpty()
+            val kind = if (mime.startsWith("video/")) "video" else "image"
+            (application as DropDLApplication).appearanceStore.update {
+                it.copy(
+                    bgTheme = "custom",
+                    customBgUri = uri.toString(),
+                    customBgKind = kind
+                )
+            }
         }
     }
 
@@ -72,13 +94,39 @@ class MainActivity : ComponentActivity() {
         requestHelpfulPermissions()
         handleIncomingIntent(intent)
 
-        val repository = (application as DropDLApplication).repository
+        val app = application as DropDLApplication
+        val repository = app.repository
+        val appearanceStore = app.appearanceStore
 
         setContent {
-            DropDLTheme {
+            val prefs by appearanceStore.prefs.collectAsState()
+            val isLight = isLightAppearance(prefs)
+
+            LaunchedEffect(isLight) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isLight) {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isLight) {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    }
+                )
+            }
+
+            DropDLTheme(prefs = prefs) {
                 val uiState by repository.uiState.collectAsState()
                 DropDLAppRoot(
                     uiState = uiState,
+                    prefs = prefs,
+                    onUpdatePrefs = { transform -> appearanceStore.update(transform) },
+                    onResetPrefs = { appearanceStore.resetToDefaults() },
+                    onPickCustomBg = {
+                        pickCustomBgLauncher.launch(arrayOf("image/*", "video/*"))
+                    },
                     selectedTab = selectedTabState,
                     onSelectTab = { selectedTabState = it },
                     urlText = urlTextState,

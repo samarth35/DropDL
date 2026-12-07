@@ -1,8 +1,11 @@
 package com.samarth.dropdl.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,9 +41,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,19 +48,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,9 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -86,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.samarth.dropdl.BuildConfig
 import com.samarth.dropdl.data.DownloadRecord
+import com.samarth.dropdl.data.DropDLAppearancePrefs
 import com.samarth.dropdl.ffmpeg.StudioCategory
 import com.samarth.dropdl.ffmpeg.StudioRequest
 import com.samarth.dropdl.service.ActiveDownload
@@ -94,6 +85,19 @@ import com.samarth.dropdl.service.MediaPreview
 import com.samarth.dropdl.service.QueuedDownload
 import com.samarth.dropdl.service.StudioSelection
 import com.samarth.dropdl.service.UpdateChannelOption
+import com.samarth.dropdl.ui.backdrop.backdrops.layerBackdrop
+import com.samarth.dropdl.ui.backdrop.backdrops.rememberLayerBackdrop
+import com.samarth.dropdl.ui.components.CustomBackdrop
+import com.samarth.dropdl.ui.components.DockActiveJob
+import com.samarth.dropdl.ui.components.DockTabItem
+import com.samarth.dropdl.ui.components.FloatingDockScrollConnection
+import com.samarth.dropdl.ui.components.FloatingGlassDock
+import com.samarth.dropdl.ui.components.LiquidGlassCard
+import com.samarth.dropdl.ui.components.LocalAppBackdrop
+import com.samarth.dropdl.ui.components.RimChip
+import com.samarth.dropdl.ui.components.TopFadeBlur
+import com.samarth.dropdl.ui.components.liquidGlass
+import com.samarth.dropdl.ui.components.liquidGlassRim
 import com.samarth.dropdl.util.AppUpdateInfo
 import com.samarth.dropdl.util.AudioBitrate
 import com.samarth.dropdl.util.AudioFormat
@@ -103,24 +107,30 @@ import com.samarth.dropdl.util.SubtitleLanguage
 import com.samarth.dropdl.util.UrlExtractor
 import com.samarth.dropdl.util.VideoContainer
 import com.samarth.dropdl.util.VideoQuality
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
 
 enum class DropDLTab(val label: String) {
     DOWNLOAD("Download"),
     STUDIO("Studio"),
-    SAVED("Saved")
+    SAVED("Saved"),
 }
 
 private enum class QuickPreset(val label: String) {
     BEST_HD("Best HD"),
     WHATSAPP("WhatsApp 720p"),
     MUSIC_MP3("Music MP3"),
-    CLIP_GIF("Clip GIF")
+    CLIP_GIF("Clip GIF"),
 }
 
 @Composable
 fun DropDLAppRoot(
     uiState: DownloadUiState,
+    prefs: DropDLAppearancePrefs,
+    onUpdatePrefs: ((DropDLAppearancePrefs) -> DropDLAppearancePrefs) -> Unit,
+    onResetPrefs: () -> Unit,
+    onPickCustomBg: () -> Unit,
     selectedTab: DropDLTab,
     onSelectTab: (DropDLTab) -> Unit,
     urlText: String,
@@ -145,239 +155,99 @@ fun DropDLAppRoot(
     onSendToStudio: (DownloadRecord) -> Unit,
     onRetryRecord: (DownloadRecord) -> Unit,
     onClearFailed: () -> Unit,
-    onDeleteRecord: (DownloadRecord, Boolean) -> Unit
+    onDeleteRecord: (DownloadRecord, Boolean) -> Unit,
 ) {
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var chosenChannel by remember(uiState.updateChannel) { mutableStateOf(uiState.updateChannel) }
+    val cs = MaterialTheme.colorScheme
+    val appBackdrop = rememberLayerBackdrop()
+    val hazeState = remember { HazeState() }
+    val scrollConnection = remember { FloatingDockScrollConnection() }
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
 
-    if (showUpdateDialog) {
-        AlertDialog(
-            onDismissRequest = { showUpdateDialog = false },
-            containerColor = DropDLPaper,
-            titleContentColor = DropDLInk,
-            textContentColor = DropDLMuted,
-            title = { Text("Updates & Engine", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = DropDLCloud
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "DropDL App v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = DropDLInk
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    showUpdateDialog = false
-                                    onCheckAppUpdate()
-                                },
-                                enabled = !uiState.isCheckingAppUpdate,
-                                shape = RoundedCornerShape(9.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (uiState.isCheckingAppUpdate) "Checking..." else "Check for App Update")
-                            }
-                        }
-                    }
+    val activeDockJob = remember(uiState.activeDownload, uiState.activeStudioJob) {
+        when {
+            uiState.activeDownload != null -> DockActiveJob(
+                title = uiState.activeDownload.title,
+                status = uiState.activeDownload.statusText,
+                progress = uiState.activeDownload.progress,
+                isStudio = false,
+            )
+            uiState.activeStudioJob != null -> DockActiveJob(
+                title = uiState.activeStudioJob.title,
+                status = uiState.activeStudioJob.statusText,
+                progress = uiState.activeStudioJob.progress,
+                isStudio = true,
+            )
+            else -> null
+        }
+    }
+    val hasMiniPill = activeDockJob != null
 
-                    HairlineDivider()
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "yt-dlp Engine (${uiState.engineVersion ?: "Bundled"})",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = DropDLInk
-                        )
-                        Text(
-                            text = "Auto-checks every 12 hours in background.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DropDLMuted
-                        )
-                        UpdateChannelOption.entries.forEach { option ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { chosenChannel = option }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = chosenChannel == option,
-                                    onClick = { chosenChannel = option },
-                                    colors = RadioButtonDefaults.colors(selectedColor = DropDLCoral)
-                                )
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = DropDLInk
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showUpdateDialog = false
-                        onUpdateEngine(chosenChannel)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = DropDLCoral, contentColor = Color.White),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Update yt-dlp")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUpdateDialog = false }) {
-                    Text("Close", color = DropDLMuted)
-                }
-            }
+    val dockTabs = remember(uiState.history.size) {
+        listOf(
+            DockTabItem("download", "Download", Icons.Rounded.Download),
+            DockTabItem("studio", "Studio", Icons.Rounded.AutoFixHigh),
+            DockTabItem("saved", "Saved", Icons.Rounded.Folder, badgeCount = uiState.history.size),
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(DropDLInkGlow, DropDLInk),
-                    center = Offset(900f, 120f),
-                    radius = 900f
-                )
-            )
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0),
-            topBar = {
-                DropDLHeader(
-                    engineReady = uiState.engineReady,
-                    engineVersion = uiState.engineVersion,
-                    isUpdating = uiState.isUpdatingEngine || uiState.isCheckingAppUpdate,
-                    hasAppUpdate = uiState.availableAppUpdate != null,
-                    onUpdateClick = { showUpdateDialog = true }
-                )
-            },
-            bottomBar = {
-                Column(
-                    modifier = Modifier
-                        .background(DropDLInkElevated)
-                        .navigationBarsPadding()
-                ) {
-                    HairlineDivider(color = DropDLInkLine)
-                    NavigationBar(
-                        containerColor = DropDLInkElevated,
-                        tonalElevation = 0.dp,
-                        windowInsets = WindowInsets(0)
-                    ) {
-                        NavigationBarItem(
-                            selected = selectedTab == DropDLTab.DOWNLOAD,
-                            onClick = { onSelectTab(DropDLTab.DOWNLOAD) },
-                            icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
-                            label = { Text("Download", fontWeight = FontWeight.SemiBold) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DropDLCoral,
-                                selectedTextColor = Color.White,
-                                indicatorColor = DropDLInk,
-                                unselectedIconColor = DropDLMutedLight,
-                                unselectedTextColor = DropDLMutedLight
-                            )
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == DropDLTab.STUDIO,
-                            onClick = { onSelectTab(DropDLTab.STUDIO) },
-                            icon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null) },
-                            label = { Text("Studio", fontWeight = FontWeight.SemiBold) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DropDLCoral,
-                                selectedTextColor = Color.White,
-                                indicatorColor = DropDLInk,
-                                unselectedIconColor = DropDLMutedLight,
-                                unselectedTextColor = DropDLMutedLight
-                            )
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == DropDLTab.SAVED,
-                            onClick = { onSelectTab(DropDLTab.SAVED) },
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        if (uiState.history.isNotEmpty()) {
-                                            Badge(
-                                                containerColor = DropDLCoral,
-                                                contentColor = Color.White
-                                            ) {
-                                                Text(uiState.history.size.coerceAtMost(99).toString())
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.Folder, contentDescription = null)
-                                }
-                            },
-                            label = { Text("Saved", fontWeight = FontWeight.SemiBold) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DropDLCoral,
-                                selectedTextColor = Color.White,
-                                indicatorColor = DropDLInk,
-                                unselectedIconColor = DropDLMutedLight,
-                                unselectedTextColor = DropDLMutedLight
-                            )
-                        )
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .imePadding()
-            ) {
-                uiState.availableAppUpdate?.let { update ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        AppUpdateCard(
-                            update = update,
-                            progress = uiState.appUpdateDownloadProgress,
-                            onInstall = onInstallAppUpdate,
-                            onDismiss = onDismissAppUpdate
-                        )
-                    }
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Layer 1: Backdrop + Active Screen content captured into appBackdrop and hazeSource.
+        // CRITICAL: Never provide LocalAppBackdrop inside this box to avoid recursive GraphicsLayer crashes.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(appBackdrop)
+                .hazeSource(hazeState),
+        ) {
+            CustomBackdrop(prefs = prefs)
 
-                if (!uiState.engineInitError.isNullOrBlank()) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        NoticeBanner(text = uiState.engineInitError, isError = true, onDismiss = null)
-                    }
-                }
-                if (!uiState.statusBanner.isNullOrBlank()) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        NoticeBanner(
-                            text = uiState.statusBanner,
-                            isError = uiState.statusBanner.contains("fail", ignoreCase = true) ||
-                                uiState.statusBanner.contains("error", ignoreCase = true) ||
-                                uiState.statusBanner.contains("valid", ignoreCase = true),
-                            onDismiss = onDismissBanner
-                        )
-                    }
-                }
-
-                when (selectedTab) {
-                    DropDLTab.DOWNLOAD -> DownloadTab(
+            val screenKey = if (appearanceOpen) "appearance" else selectedTab.name
+            Crossfade(targetState = screenKey, label = "screen_crossfade") { key ->
+                when (key) {
+                    "appearance" -> AppearanceTab(
+                        prefs = prefs,
                         uiState = uiState,
+                        hasMiniPill = hasMiniPill,
+                        scrollConnection = scrollConnection,
+                        onUpdatePrefs = onUpdatePrefs,
+                        onResetPrefs = onResetPrefs,
+                        onPickCustomBg = onPickCustomBg,
+                        onUpdateEngine = onUpdateEngine,
+                        onCheckAppUpdate = onCheckAppUpdate,
+                        onInstallAppUpdate = onInstallAppUpdate,
+                    )
+                    DropDLTab.STUDIO.name -> StudioTab(
+                        selection = uiState.studioSelection,
+                        activeStudioJob = uiState.activeStudioJob,
+                        engineReady = uiState.engineReady,
+                        hasMiniPill = hasMiniPill,
+                        scrollConnection = scrollConnection,
+                        onPickFile = onPickStudioFile,
+                        onCategoryChange = onStudioCategoryChange,
+                        onRunStudio = onRunStudio,
+                        onCancelStudio = onCancelStudio,
+                    )
+                    DropDLTab.SAVED.name -> SavedTab(
+                        history = uiState.history,
+                        hasMiniPill = hasMiniPill,
+                        scrollConnection = scrollConnection,
+                        onOpenRecord = onOpenRecord,
+                        onShareRecord = onShareRecord,
+                        onSendToStudio = { record ->
+                            appearanceOpen = false
+                            onSendToStudio(record)
+                        },
+                        onRetryRecord = { record ->
+                            appearanceOpen = false
+                            onRetryRecord(record)
+                        },
+                        onClearFailed = onClearFailed,
+                        onDeleteRecord = onDeleteRecord,
+                    )
+                    else -> DownloadTab(
+                        uiState = uiState,
+                        hasMiniPill = hasMiniPill,
+                        scrollConnection = scrollConnection,
                         urlText = urlText,
                         onUrlChange = onUrlChange,
                         onPasteClick = onPasteClick,
@@ -385,95 +255,167 @@ fun DropDLAppRoot(
                         onSaveThumbnailClick = onSaveThumbnailClick,
                         onStartDownload = onStartDownload,
                         onCancelDownload = onCancelDownload,
-                        onRemoveQueued = onRemoveQueued
-                    )
-                    DropDLTab.STUDIO -> StudioTab(
-                        selection = uiState.studioSelection,
-                        activeStudioJob = uiState.activeStudioJob,
-                        engineReady = uiState.engineReady,
-                        onPickFile = onPickStudioFile,
-                        onCategoryChange = onStudioCategoryChange,
-                        onRunStudio = onRunStudio,
-                        onCancelStudio = onCancelStudio
-                    )
-                    DropDLTab.SAVED -> SavedTab(
-                        history = uiState.history,
-                        onOpenRecord = onOpenRecord,
-                        onShareRecord = onShareRecord,
-                        onSendToStudio = onSendToStudio,
-                        onRetryRecord = onRetryRecord,
-                        onClearFailed = onClearFailed,
-                        onDeleteRecord = onDeleteRecord
+                        onRemoveQueued = onRemoveQueued,
                     )
                 }
             }
+        }
+
+        // Layer 2: Floating Liquid Glass Overlays (TopFadeBlur, Floating Header Pill, Banners, FloatingGlassDock)
+        CompositionLocalProvider(LocalAppBackdrop provides appBackdrop) {
+            TopFadeBlur(
+                hazeState = hazeState,
+                pageColor = cs.background,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FloatingGlassHeader(
+                    engineReady = uiState.engineReady,
+                    engineVersion = uiState.engineVersion,
+                    isUpdating = uiState.isUpdatingEngine || uiState.isCheckingAppUpdate,
+                    hasAppUpdate = uiState.availableAppUpdate != null,
+                    appearanceOpen = appearanceOpen,
+                    onHeaderActionClick = {
+                        appearanceOpen = !appearanceOpen
+                        scrollConnection.expand()
+                    },
+                )
+
+                AnimatedVisibility(
+                    visible = uiState.availableAppUpdate != null,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    uiState.availableAppUpdate?.let { update ->
+                        AppUpdateCard(
+                            update = update,
+                            progress = uiState.appUpdateDownloadProgress,
+                            onInstall = onInstallAppUpdate,
+                            onDismiss = onDismissAppUpdate,
+                        )
+                    }
+                }
+
+                if (!uiState.engineInitError.isNullOrBlank()) {
+                    NoticeBanner(text = uiState.engineInitError, isError = true, onDismiss = null)
+                }
+
+                if (!uiState.statusBanner.isNullOrBlank()) {
+                    NoticeBanner(
+                        text = uiState.statusBanner,
+                        isError = uiState.statusBanner.contains("fail", ignoreCase = true) ||
+                            uiState.statusBanner.contains("error", ignoreCase = true) ||
+                            uiState.statusBanner.contains("valid", ignoreCase = true),
+                        onDismiss = onDismissBanner,
+                    )
+                }
+            }
+
+            FloatingGlassDock(
+                tabs = dockTabs,
+                selectedIndex = selectedTab.ordinal,
+                appearanceActive = appearanceOpen,
+                activeJob = activeDockJob,
+                scrollConnection = scrollConnection,
+                onSelectTab = { index ->
+                    appearanceOpen = false
+                    onSelectTab(DropDLTab.entries.getOrElse(index) { DropDLTab.DOWNLOAD })
+                    scrollConnection.expand()
+                },
+                onToggleAppearance = {
+                    appearanceOpen = !appearanceOpen
+                    scrollConnection.expand()
+                },
+                onClickActiveJob = {
+                    appearanceOpen = false
+                    val job = activeDockJob ?: return@FloatingGlassDock
+                    onSelectTab(if (job.isStudio) DropDLTab.STUDIO else DropDLTab.DOWNLOAD)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
 
 @Composable
-private fun DropDLHeader(
+private fun FloatingGlassHeader(
     engineReady: Boolean,
     engineVersion: String?,
     isUpdating: Boolean,
     hasAppUpdate: Boolean,
-    onUpdateClick: () -> Unit
+    appearanceOpen: Boolean,
+    onHeaderActionClick: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .liquidGlass(shape = CircleShape)
+                .padding(horizontal = 13.dp, vertical = 8.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(32.dp),
-                shape = RoundedCornerShape(9.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, Color(0xFF53607C))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(cs.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        tint = cs.onPrimary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
-            }
-            Column {
                 Text(
                     text = "DropDL",
-                    color = Color.White,
-                    fontSize = 20.sp,
+                    color = cs.onSurface,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp
+                    letterSpacing = (-0.5).sp,
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
                 )
             }
         }
 
-        Surface(
-            onClick = onUpdateClick,
-            enabled = engineReady && !isUpdating,
-            shape = RoundedCornerShape(99.dp),
-            color = DropDLInkElevated,
-            border = BorderStroke(1.dp, if (hasAppUpdate) DropDLCoral else DropDLInkLine)
+        Box(
+            modifier = Modifier
+                .liquidGlass(
+                    shape = CircleShape,
+                    surfaceTint = if (appearanceOpen) cs.primary.copy(alpha = 0.24f) else null,
+                )
+                .clickable(onClick = onHeaderActionClick)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (isUpdating) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(10.dp),
                         strokeWidth = 1.8.dp,
-                        color = DropDLGreen
+                        color = DropDLGreen,
                     )
                 } else {
                     Box(
@@ -482,9 +424,9 @@ private fun DropDLHeader(
                             .clip(CircleShape)
                             .background(
                                 when {
-                                    hasAppUpdate -> DropDLCoral
+                                    hasAppUpdate -> cs.primary
                                     engineReady -> DropDLGreen
-                                    else -> DropDLCoral
+                                    else -> DropDLError
                                 }
                             )
                     )
@@ -493,14 +435,13 @@ private fun DropDLHeader(
                     text = when {
                         isUpdating -> "Updating..."
                         hasAppUpdate -> "Update ready"
-                        !engineReady -> "Engine offline"
-                        !engineVersion.isNullOrBlank() -> "yt-dlp $engineVersion"
-                        else -> "On-device ready"
+                        !engineReady -> "Offline"
+                        !engineVersion.isNullOrBlank() -> engineVersion
+                        else -> "Ready"
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFBAC2D2),
-                    maxLines = 1
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasAppUpdate || appearanceOpen) cs.primary else cs.onSurface,
+                    maxLines = 1,
                 )
             }
         }
@@ -512,58 +453,58 @@ private fun AppUpdateCard(
     update: AppUpdateInfo,
     progress: Float?,
     onInstall: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = DropDLInkElevated,
-        border = BorderStroke(1.dp, DropDLCoral)
+    val cs = MaterialTheme.colorScheme
+    val prefs = LocalUiPrefs.current
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = 12.dp,
+        accentTint = cs.primary,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = DropDLCoral)
+                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "DropDL ${update.versionTag} available",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = cs.onSurface,
                     )
                     Text(
                         text = "Update directly in-app (${update.asset.name})",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DropDLMutedLight,
+                        color = cs.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (progress == null) {
                     Button(
                         onClick = onInstall,
-                        colors = ButtonDefaults.buttonColors(containerColor = DropDLCoral, contentColor = Color.White),
-                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+                        shape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.height(34.dp),
                     ) {
                         Text("Install", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(26.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = DropDLMutedLight, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     }
                 } else {
                     Text(
                         text = "${progress.roundToInt()}%",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = DropDLCoral
+                        color = cs.primary,
                     )
                 }
             }
@@ -574,8 +515,8 @@ private fun AppUpdateCard(
                         .fillMaxWidth()
                         .height(5.dp)
                         .clip(RoundedCornerShape(99.dp)),
-                    color = DropDLCoral,
-                    trackColor = DropDLInkLine
+                    color = cs.primary,
+                    trackColor = cs.onSurface.copy(alpha = 0.14f),
                 )
             }
         }
@@ -585,6 +526,8 @@ private fun AppUpdateCard(
 @Composable
 private fun DownloadTab(
     uiState: DownloadUiState,
+    hasMiniPill: Boolean,
+    scrollConnection: NestedScrollConnection,
     urlText: String,
     onUrlChange: (String) -> Unit,
     onPasteClick: () -> Unit,
@@ -592,8 +535,13 @@ private fun DownloadTab(
     onSaveThumbnailClick: () -> Unit,
     onStartDownload: (DownloadConfig) -> Unit,
     onCancelDownload: () -> Unit,
-    onRemoveQueued: (String) -> Unit
+    onRemoveQueued: (String) -> Unit,
 ) {
+    val prefs = LocalUiPrefs.current
+    val cs = MaterialTheme.colorScheme
+    val isLight = isLightAppearance(prefs)
+    val contentPad = rememberFloatingScaffoldPadding(hasMiniPill)
+
     var mode by rememberSaveable { mutableStateOf(DownloadMode.VIDEO) }
     var quality by rememberSaveable { mutableStateOf(VideoQuality.BEST) }
     var videoContainer by rememberSaveable { mutableStateOf(VideoContainer.MP4) }
@@ -621,6 +569,10 @@ private fun DownloadTab(
     var localValidationError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val extractedUrl = UrlExtractor.extractFirstUrl(urlText)
+    val fieldColors = glassTextFieldColors()
+    val fieldShape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
+    val subCardBg = if (isLight) Color(0xFFF0F2F7) else Color(0xFF141822).copy(alpha = 0.72f)
+    val subCardShape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
 
     fun applyQuickPreset(preset: QuickPreset) {
         when (preset) {
@@ -653,7 +605,7 @@ private fun DownloadTab(
     fun submitDownload() {
         val cleanUrl = UrlExtractor.extractFirstUrl(urlText)
         if (cleanUrl == null) {
-            localValidationError = "Paste a valid video link first."
+            localValidationError = "Paste a valid video or media link first."
             return
         }
         val finalGifW = if (useCustomGifDims) customGifWidthText.toIntOrNull()?.coerceIn(160, 1080) ?: gifWidth else gifWidth
@@ -681,31 +633,33 @@ private fun DownloadTab(
                 trimEnabled = trimEnabled,
                 startTimeInput = startTime,
                 endTimeInput = endTime,
-                customArgs = customArgs
+                customArgs = customArgs,
             )
         )
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollConnection),
+        contentPadding = contentPad,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (uiState.preview == null && uiState.activeDownload == null) {
             item {
                 Column(
-                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = "Drop a link.",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = cs.onBackground,
                     )
                     Text(
                         text = "Video, audio, playlists, or GIFs — 100% on your phone.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DropDLMutedLight
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
@@ -724,15 +678,8 @@ private fun DownloadTab(
         }
 
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = DropDLPaper,
-                tonalElevation = 0.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = urlText,
@@ -741,59 +688,46 @@ private fun DownloadTab(
                                 onUrlChange(it)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Paste a video or playlist URL", color = DropDLMuted) },
+                            placeholder = { Text("Paste a video, audio, or X / GIF link", color = cs.onSurfaceVariant) },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = DropDLInk,
-                                unfocusedTextColor = DropDLInk,
-                                focusedBorderColor = DropDLBlue,
-                                unfocusedBorderColor = DropDLLine,
-                                focusedContainerColor = DropDLPaper,
-                                unfocusedContainerColor = DropDLPaper
-                            ),
+                            shape = fieldShape,
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Done
+                                imeAction = ImeAction.Done,
                             ),
                             keyboardActions = KeyboardActions(
-                                onDone = { extractedUrl?.let(onPreviewClick) }
+                                onDone = { extractedUrl?.let(onPreviewClick) },
                             ),
                             trailingIcon = {
                                 if (urlText.isNotEmpty()) {
                                     IconButton(onClick = { onUrlChange("") }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = DropDLMuted)
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = cs.onSurfaceVariant)
                                     }
                                 }
-                            }
+                            },
                         )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Surface(
+                            OutlinedButton(
                                 onClick = {
                                     localValidationError = null
                                     onPasteClick()
                                 },
+                                shape = fieldShape,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = DropDLCloud
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = DropDLInk, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(7.dp))
-                                    Text("Paste", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = DropDLInk)
-                                }
+                                Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("Paste", fontWeight = FontWeight.Bold)
                             }
 
-                            Surface(
+                            OutlinedButton(
                                 onClick = {
                                     val clean = UrlExtractor.extractFirstUrl(urlText)
                                     if (clean == null) {
@@ -804,29 +738,21 @@ private fun DownloadTab(
                                     }
                                 },
                                 enabled = !uiState.isFetchingPreview && uiState.engineReady,
+                                shape = fieldShape,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = DropDLCloud
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (uiState.isFetchingPreview) {
-                                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = DropDLInk)
-                                    } else {
-                                        Icon(Icons.Rounded.Search, contentDescription = null, tint = DropDLInk, modifier = Modifier.size(16.dp))
-                                    }
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        text = if (uiState.isFetchingPreview) "Checking..." else "Fetch info",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DropDLInk
-                                    )
+                                if (uiState.isFetchingPreview) {
+                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = cs.primary)
+                                } else {
+                                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                                 }
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = if (uiState.isFetchingPreview) "Checking..." else "Fetch info",
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
 
@@ -842,7 +768,7 @@ private fun DownloadTab(
                         PreviewStrip(
                             preview = preview,
                             isSavingThumbnail = uiState.isSavingThumbnail,
-                            onSaveThumbnail = onSaveThumbnailClick
+                            onSaveThumbnail = onSaveThumbnailClick,
                         )
                     }
 
@@ -854,20 +780,17 @@ private fun DownloadTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             QuickPreset.entries.forEach { preset ->
-                                Surface(
+                                RimChip(
                                     onClick = { applyQuickPreset(preset) },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = DropDLCloud
                                 ) {
                                     Text(
                                         text = preset.label,
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = DropDLInk,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                        color = cs.onSurface,
                                     )
                                 }
                             }
@@ -880,7 +803,7 @@ private fun DownloadTab(
                             options = DownloadMode.entries,
                             selected = mode,
                             labelOf = { it.label },
-                            onSelect = { mode = it }
+                            onSelect = { mode = it },
                         )
                     }
 
@@ -891,7 +814,7 @@ private fun DownloadTab(
                                 options = VideoQuality.entries,
                                 selected = quality,
                                 labelOf = { it.label },
-                                onSelect = { quality = it }
+                                onSelect = { quality = it },
                             )
                         }
                     }
@@ -903,7 +826,7 @@ private fun DownloadTab(
                                 options = AudioFormat.entries,
                                 selected = audioFormat,
                                 labelOf = { it.label },
-                                onSelect = { audioFormat = it }
+                                onSelect = { audioFormat = it },
                             )
                         }
                     }
@@ -922,19 +845,19 @@ private fun DownloadTab(
                                         useCustomGifDims = false
                                         gifWidth = it
                                     }
-                                }
+                                },
                             )
                             if (!useCustomGifDims) {
                                 PillSelectorRow(
                                     options = listOf(10, 12, 15, 24),
                                     selected = gifFps,
                                     labelOf = { "$it fps" },
-                                    onSelect = { gifFps = it }
+                                    onSelect = { gifFps = it },
                                 )
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     OutlinedTextField(
                                         value = customGifWidthText,
@@ -943,7 +866,8 @@ private fun DownloadTab(
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = fieldShape,
+                                        colors = fieldColors,
                                     )
                                     OutlinedTextField(
                                         value = customGifFpsText,
@@ -952,7 +876,8 @@ private fun DownloadTab(
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = fieldShape,
+                                        colors = fieldColors,
                                     )
                                 }
                             }
@@ -969,173 +894,163 @@ private fun DownloadTab(
                                 .clickable { showAdvanced = !showAdvanced }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Advanced options",
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = DropDLInk
+                                    color = cs.onSurface,
                                 )
                                 Text(
                                     text = "Playlists, trim clip, subtitles, SponsorBlock, custom flags",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DropDLMuted
+                                    color = cs.onSurfaceVariant,
                                 )
                             }
                             Icon(
                                 imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = null,
-                                tint = DropDLMuted
+                                tint = cs.onSurfaceVariant,
                             )
                         }
 
                         AnimatedVisibility(visible = showAdvanced) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = DropDLCloud
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(subCardShape)
+                                    .background(subCardBg)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    if (mode != DownloadMode.GIF) {
-                                        CleanToggleRow(
-                                            title = "Download playlist",
-                                            subtitle = "Up to $playlistLimit items from the link",
-                                            checked = downloadPlaylist,
-                                            onCheckedChange = { downloadPlaylist = it }
-                                        )
-                                        AnimatedVisibility(visible = downloadPlaylist) {
-                                            PillSelectorRow(
-                                                options = listOf(5, 10, 25, 50),
-                                                selected = playlistLimit,
-                                                labelOf = { "Max $it" },
-                                                onSelect = { playlistLimit = it }
-                                            )
-                                        }
-                                    }
-
-                                    if (mode == DownloadMode.VIDEO) {
-                                        SectionLabel("Container")
-                                        SegmentedRow(
-                                            options = VideoContainer.entries,
-                                            selected = videoContainer,
-                                            labelOf = { it.label },
-                                            onSelect = { videoContainer = it }
-                                        )
-                                        CleanToggleRow(
-                                            title = "Mute audio",
-                                            subtitle = "Save video stream without sound",
-                                            checked = muteVideo,
-                                            onCheckedChange = { muteVideo = it }
-                                        )
-                                        CleanToggleRow(
-                                            title = "Subtitles",
-                                            subtitle = "Download or embed caption tracks",
-                                            checked = includeSubtitles,
-                                            onCheckedChange = { includeSubtitles = it }
-                                        )
-                                        AnimatedVisibility(visible = includeSubtitles) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                SegmentedRow(
-                                                    options = SubtitleLanguage.entries,
-                                                    selected = subtitleLang,
-                                                    labelOf = { it.label },
-                                                    onSelect = { subtitleLang = it }
-                                                )
-                                                CleanToggleRow(
-                                                    title = "Embed subtitles in file",
-                                                    subtitle = "Merge inside MP4 / MKV",
-                                                    checked = embedSubtitles,
-                                                    onCheckedChange = { embedSubtitles = it }
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (mode == DownloadMode.AUDIO) {
-                                        SectionLabel("Audio bitrate")
-                                        PillSelectorRow(
-                                            options = AudioBitrate.entries,
-                                            selected = audioBitrate,
-                                            labelOf = { it.label },
-                                            onSelect = { audioBitrate = it }
-                                        )
-                                    }
-
-                                    if (mode != DownloadMode.GIF) {
-                                        CleanToggleRow(
-                                            title = "SponsorBlock",
-                                            subtitle = "Skip YouTube sponsors & intros",
-                                            checked = sponsorBlock,
-                                            onCheckedChange = { sponsorBlock = it }
-                                        )
-                                        CleanToggleRow(
-                                            title = "Embed metadata & cover art",
-                                            subtitle = "Write title, uploader, and thumbnail",
-                                            checked = embedMetadata && embedThumbnail,
-                                            onCheckedChange = {
-                                                embedMetadata = it
-                                                embedThumbnail = it
-                                            }
-                                        )
-                                    }
-
+                                if (mode != DownloadMode.GIF) {
                                     CleanToggleRow(
-                                        title = "Trim clip",
-                                        subtitle = "Save only a start–end time range",
-                                        checked = trimEnabled,
-                                        onCheckedChange = { trimEnabled = it }
+                                        title = "Download playlist",
+                                        subtitle = "Up to $playlistLimit items from the link",
+                                        checked = downloadPlaylist,
+                                        onCheckedChange = { downloadPlaylist = it },
                                     )
+                                    AnimatedVisibility(visible = downloadPlaylist) {
+                                        PillSelectorRow(
+                                            options = listOf(5, 10, 25, 50),
+                                            selected = playlistLimit,
+                                            labelOf = { "Max $it" },
+                                            onSelect = { playlistLimit = it },
+                                        )
+                                    }
+                                }
 
-                                    AnimatedVisibility(visible = trimEnabled) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            OutlinedTextField(
-                                                value = startTime,
-                                                onValueChange = { startTime = it },
-                                                label = { Text("Start (00:00)") },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    focusedContainerColor = DropDLPaper,
-                                                    unfocusedContainerColor = DropDLPaper
-                                                )
+                                if (mode == DownloadMode.VIDEO) {
+                                    SectionLabel("Container")
+                                    SegmentedRow(
+                                        options = VideoContainer.entries,
+                                        selected = videoContainer,
+                                        labelOf = { it.label },
+                                        onSelect = { videoContainer = it },
+                                    )
+                                    CleanToggleRow(
+                                        title = "Mute audio",
+                                        subtitle = "Save video stream without sound",
+                                        checked = muteVideo,
+                                        onCheckedChange = { muteVideo = it },
+                                    )
+                                    CleanToggleRow(
+                                        title = "Subtitles",
+                                        subtitle = "Download or embed caption tracks",
+                                        checked = includeSubtitles,
+                                        onCheckedChange = { includeSubtitles = it },
+                                    )
+                                    AnimatedVisibility(visible = includeSubtitles) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SegmentedRow(
+                                                options = SubtitleLanguage.entries,
+                                                selected = subtitleLang,
+                                                labelOf = { it.label },
+                                                onSelect = { subtitleLang = it },
                                             )
-                                            OutlinedTextField(
-                                                value = endTime,
-                                                onValueChange = { endTime = it },
-                                                label = { Text("End (00:30)") },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    focusedContainerColor = DropDLPaper,
-                                                    unfocusedContainerColor = DropDLPaper
-                                                )
+                                            CleanToggleRow(
+                                                title = "Embed subtitles in file",
+                                                subtitle = "Merge inside MP4 / MKV",
+                                                checked = embedSubtitles,
+                                                onCheckedChange = { embedSubtitles = it },
                                             )
                                         }
                                     }
+                                }
 
-                                    OutlinedTextField(
-                                        value = customArgs,
-                                        onValueChange = { customArgs = it },
-                                        label = { Text("Custom yt-dlp flags") },
-                                        placeholder = { Text("--geo-bypass ...") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = DropDLPaper,
-                                            unfocusedContainerColor = DropDLPaper
-                                        )
+                                if (mode == DownloadMode.AUDIO) {
+                                    SectionLabel("Audio bitrate")
+                                    PillSelectorRow(
+                                        options = AudioBitrate.entries,
+                                        selected = audioBitrate,
+                                        labelOf = { it.label },
+                                        onSelect = { audioBitrate = it },
                                     )
                                 }
+
+                                if (mode != DownloadMode.GIF) {
+                                    CleanToggleRow(
+                                        title = "SponsorBlock",
+                                        subtitle = "Skip YouTube sponsors & intros",
+                                        checked = sponsorBlock,
+                                        onCheckedChange = { sponsorBlock = it },
+                                    )
+                                    CleanToggleRow(
+                                        title = "Embed metadata & cover art",
+                                        subtitle = "Write title, uploader, and thumbnail",
+                                        checked = embedMetadata && embedThumbnail,
+                                        onCheckedChange = {
+                                            embedMetadata = it
+                                            embedThumbnail = it
+                                        },
+                                    )
+                                }
+
+                                CleanToggleRow(
+                                    title = "Trim clip",
+                                    subtitle = "Save only a start–end time range",
+                                    checked = trimEnabled,
+                                    onCheckedChange = { trimEnabled = it },
+                                )
+
+                                AnimatedVisibility(visible = trimEnabled) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        OutlinedTextField(
+                                            value = startTime,
+                                            onValueChange = { startTime = it },
+                                            label = { Text("Start (00:00)") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = fieldShape,
+                                            colors = fieldColors,
+                                        )
+                                        OutlinedTextField(
+                                            value = endTime,
+                                            onValueChange = { endTime = it },
+                                            label = { Text("End (00:30)") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = fieldShape,
+                                            colors = fieldColors,
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = customArgs,
+                                    onValueChange = { customArgs = it },
+                                    label = { Text("Custom yt-dlp flags") },
+                                    placeholder = { Text("--geo-bypass ...") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = fieldShape,
+                                    colors = fieldColors,
+                                )
                             }
                         }
                     }
@@ -1145,14 +1060,14 @@ private fun DownloadTab(
                         enabled = uiState.engineReady && urlText.isNotBlank(),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(12.dp),
+                            .height(52.dp),
+                        shape = fieldShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = DropDLCoral,
-                            contentColor = Color.White,
-                            disabledContainerColor = DropDLCoral.copy(alpha = 0.45f),
-                            disabledContentColor = Color.White
-                        )
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                            disabledContainerColor = cs.primary.copy(alpha = 0.42f),
+                            disabledContentColor = cs.onPrimary,
+                        ),
                     ) {
                         val verb = if (uiState.activeDownload != null) "Add to Queue" else when (mode) {
                             DownloadMode.AUDIO -> if (downloadPlaylist) "Save Audio Playlist" else "Save Audio"
@@ -1172,36 +1087,31 @@ private fun DownloadTab(
 @Composable
 private fun QueueStrip(
     queued: List<QueuedDownload>,
-    onRemove: (String) -> Unit
+    onRemove: (String) -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = DropDLInkElevated,
-        border = BorderStroke(1.dp, DropDLInkLine)
-    ) {
+    val cs = MaterialTheme.colorScheme
+    LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SectionLabel("Up next (${queued.size})", color = DropDLMutedLight)
+            SectionLabel("Up next (${queued.size})")
             queued.forEach { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = "${item.config.mode.label} · ${item.title}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White,
+                        color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { onRemove(item.id) }, modifier = Modifier.size(26.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = DropDLMutedLight, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = cs.onSurfaceVariant, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -1213,91 +1123,95 @@ private fun QueueStrip(
 private fun PreviewStrip(
     preview: MediaPreview,
     isSavingThumbnail: Boolean,
-    onSaveThumbnail: () -> Unit
+    onSaveThumbnail: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = DropDLCloud,
-        border = BorderStroke(1.dp, DropDLLine)
+    val prefs = LocalUiPrefs.current
+    val cs = MaterialTheme.colorScheme
+    val isLight = isLightAppearance(prefs)
+    val shape = RoundedCornerShape(chipCornerRadius(prefs.cornerStyle))
+    val bg = if (isLight) Color(0xFFF0F2F7) else Color(0xFF141822).copy(alpha = 0.72f)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg, shape)
+            .liquidGlassRim(shape)
+            .border(0.8.dp, cs.onSurface.copy(alpha = 0.12f), shape)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!preview.thumbnailUrl.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 104.dp, height = 60.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                ) {
-                    AsyncImage(
-                        model = preview.thumbnailUrl,
-                        contentDescription = preview.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (preview.durationText.isNotBlank()) {
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(4.dp),
-                            shape = RoundedCornerShape(5.dp),
-                            color = DropDLInk.copy(alpha = 0.85f)
-                        ) {
-                            Text(
-                                text = preview.durationText,
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+        if (!preview.thumbnailUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(width = 104.dp, height = 60.dp)
+                    .clip(RoundedCornerShape(8.dp)),
             ) {
-                Text(
-                    text = preview.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = DropDLInk,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                AsyncImage(
+                    model = preview.thumbnailUrl,
+                    contentDescription = preview.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                val meta = listOfNotNull(
-                    preview.uploader,
-                    if (preview.isPlaylist) "Playlist" else null
-                ).joinToString(" · ")
-                if (meta.isNotBlank()) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DropDLMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (!preview.thumbnailUrl.isNullOrBlank()) {
-                IconButton(
-                    onClick = onSaveThumbnail,
-                    enabled = !isSavingThumbnail
-                ) {
-                    if (isSavingThumbnail) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = DropDLInk)
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Image,
-                            contentDescription = "Save thumbnail",
-                            tint = DropDLInk
+                if (preview.durationText.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color.Black.copy(alpha = 0.80f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = preview.durationText,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = preview.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                preview.uploader,
+                if (preview.isPlaylist) "Playlist" else null,
+            ).joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!preview.thumbnailUrl.isNullOrBlank()) {
+            IconButton(
+                onClick = onSaveThumbnail,
+                enabled = !isSavingThumbnail,
+            ) {
+                if (isSavingThumbnail) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = cs.primary)
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Image,
+                        contentDescription = "Save thumbnail",
+                        tint = cs.primary,
+                    )
                 }
             }
         }
@@ -1307,20 +1221,17 @@ private fun PreviewStrip(
 @Composable
 private fun ActiveDownloadSheet(
     active: ActiveDownload,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = DropDLInkElevated,
-        border = BorderStroke(1.dp, DropDLInkLine)
+    val cs = MaterialTheme.colorScheme
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentTint = cs.primary,
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (!active.thumbnailUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -1329,7 +1240,7 @@ private fun ActiveDownloadSheet(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(width = 72.dp, height = 46.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp)),
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1337,20 +1248,20 @@ private fun ActiveDownloadSheet(
                         text = active.title,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = cs.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = active.statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = DropDLMutedLight
+                        color = cs.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = "${active.progress.roundToInt()}%",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DropDLCoral
+                    color = cs.primary,
                 )
             }
 
@@ -1360,16 +1271,16 @@ private fun ActiveDownloadSheet(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(99.dp)),
-                color = DropDLCoral,
-                trackColor = DropDLInkLine
+                color = cs.primary,
+                trackColor = cs.onSurface.copy(alpha = 0.14f),
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(onClick = onCancel) {
-                    Text("Cancel", color = DropDLMutedLight, fontWeight = FontWeight.SemiBold)
+                    Text("Cancel", color = cs.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1380,39 +1291,39 @@ private fun ActiveDownloadSheet(
 fun NoticeBanner(
     text: String,
     isError: Boolean,
-    onDismiss: (() -> Unit)?
+    onDismiss: (() -> Unit)?,
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (isError) DropDLErrorSoft else DropDLSuccessSoft
+    val tint = if (isError) DropDLError else DropDLSuccess
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = 11.dp,
+        accentTint = tint,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = if (isError) DropDLError else DropDLSuccess,
-                modifier = Modifier.size(18.dp)
+                tint = tint,
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isError) DropDLError else DropDLSuccess,
-                modifier = Modifier.weight(1f)
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
             )
             if (onDismiss != null) {
                 IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = "Dismiss",
-                        tint = if (isError) DropDLError else DropDLSuccess,
-                        modifier = Modifier.size(16.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
